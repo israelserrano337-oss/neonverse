@@ -155,6 +155,34 @@ class Slot {
   clear() { for (const e of this.pool.values()) { this.scene.remove(e.layer.object); disposeObject(e.layer.object); } this.pool.clear(); }
 }
 
+// RGB → NV12 (BT.601, rango limitado 16-235/16-240, como swscale por defecto). Salida RGBA8 de (W/4) × (H·1,5):
+// filas 0..H-1 = plano Y (4 píxeles por texel), filas H.. = plano UV entrelazado (2 muestras U,V por texel, media 2×2).
+// La fila 0 de la lectura es la de arriba de la imagen (sin vflip en FFmpeg).
+const NV12_FRAG = /* glsl */`
+uniform sampler2D tSrc;
+uniform vec2 uSize;
+const vec3 KY = vec3(65.481, 128.553, 24.966) / 255.0;
+const vec3 KU = vec3(-37.797, -74.203, 112.0) / 255.0;
+const vec3 KV = vec3(112.0, -93.786, -18.214) / 255.0;
+vec3 px(int x, int yTop, int H) { return texelFetch(tSrc, ivec2(x, H - 1 - yTop), 0).rgb; }
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  int H = int(uSize.y);
+  if (p.y < H) {
+    int x = p.x * 4;
+    gl_FragColor = vec4(dot(px(x, p.y, H), KY), dot(px(x + 1, p.y, H), KY), dot(px(x + 2, p.y, H), KY), dot(px(x + 3, p.y, H), KY)) + 16.0 / 255.0;
+  } else {
+    int y = (p.y - H) * 2;
+    int x0 = p.x * 4, x1 = x0 + 2;
+    vec3 a = (px(x0, y, H) + px(x0 + 1, y, H) + px(x0, y + 1, H) + px(x0 + 1, y + 1, H)) * 0.25;
+    vec3 b = (px(x1, y, H) + px(x1 + 1, y, H) + px(x1, y + 1, H) + px(x1 + 1, y + 1, H)) * 0.25;
+    gl_FragColor = vec4(dot(a, KU), dot(a, KV), dot(b, KU), dot(b, KV)) + 128.0 / 255.0;
+  }
+}`;
+
+/** Búferes de lectura (PBO) en rotación para la exportación NV12. */
+export const NV12_SLOTS = 3;
+
 function fsPass(frag, uniforms) {
   const m = new THREE.ShaderMaterial({ uniforms, vertexShader: FS_VERT, fragmentShader: frag, depthTest: false, depthWrite: false });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m);
@@ -326,5 +354,81 @@ export class Engine {
     return buffer;
   }
 
-  disposeAll() { this.slots.forEach((s) => s.clear()); for (const k in this.rt) this.rt[k].dispose(); this.rt = {}; this.size = { w: 0, h: 0 }; }
+  // ---------------------------------------------------------------- exportación en NV12
+  // El fotograma se dibuja en un RT de 8 bits (mismo recorte que el lienzo) y un shader lo convierte a NV12
+  // (BT.601 rango limitado, como hacía swscale) con las filas ya de arriba abajo. Se leen 1,5 bytes por píxel
+  // en vez de 4, y FFmpeg no tiene que convertir colores en el procesador.
+  /** ¿Se puede exportar en NV12? (WebGL2 y ancho múltiplo de 4: cada texel de salida lleva 4 bytes). */
+  nv12Supported(w, h) { return !!this.renderer.capabilities.isWebGL2 && w % 4 === 0 && h % 2 === 0; }
+  nv12Bytes(w, h) { return w * h * 3 / 2; }
+  get nv12Slots() { return NV12_SLOTS; }
+  ensureNV12(w, h) {
+    const x = this.xrt;
+    if (x && x.w === w && x.h === h) return x;
+    this.disposeNV12();
+    const opts = { type: THREE.UnsignedByteType, depthBuffer: false, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter, generateMipmaps: false };
+    const out = new THREE.WebGLRenderTarget(w, h, opts);
+    const yuv = new THREE.WebGLRenderTarget(w / 4, (h * 3) / 2, opts);
+    if (!this.yuvPass) this.yuvPass = fsPass(NV12_FRAG, { tSrc: { value: null }, uSize: { value: new THREE.Vector2() } });
+    const gl = this.renderer.getContext();
+    const n = this.nv12Bytes(w, h);
+    const pbo = Array.from({ length: NV12_SLOTS }, () => gl.createBuffer());
+    for (const b of pbo) { gl.bindBuffer(gl.PIXEL_PACK_BUFFER, b); gl.bufferData(gl.PIXEL_PACK_BUFFER, n, gl.STREAM_READ); }
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    this.xrt = { w, h, out, yuv, pbo, n };
+    return this.xrt;
+  }
+  disposeNV12() {
+    const x = this.xrt; if (!x) return;
+    x.out.dispose(); x.yuv.dispose();
+    const gl = this.renderer.getContext(); for (const b of x.pbo) gl.deleteBuffer(b);
+    this.xrt = null;
+  }
+  /** Dibuja el fotograma f y lo convierte a NV12 en la GPU (aún sin leer). */
+  drawNV12(f) {
+    const x = this.ensureNV12(f.width, f.height);
+    this.render({ ...f, target: x.out });
+    const r = this.renderer;
+    this.yuvPass.uniforms.tSrc.value = x.out.texture;
+    this.yuvPass.uniforms.uSize.value.set(f.width, f.height);
+    r.setRenderTarget(x.yuv);
+    r.render(this.yuvPass.scene, this.ortho);
+    r.setRenderTarget(null);
+  }
+  /** Lanza la lectura asíncrona del último NV12 dibujado al búfer `slot` (PBO) y pone una valla. */
+  readNV12(slot) {
+    const x = this.xrt, r = this.renderer, gl = r.getContext();
+    r.setRenderTarget(x.yuv);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, x.pbo[slot]);
+    gl.readPixels(0, 0, x.yuv.width, x.yuv.height, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    r.setRenderTarget(null);
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    return { slot, sync };
+  }
+  /** Espera a que la GPU termine la lectura lanzada con renderNV12 y copia el NV12 en `out`. */
+  async collectNV12(h, out, tm) {
+    const gl = this.renderer.getContext(), x = this.xrt;
+    const c0 = performance.now();
+    try {
+      for (;;) {
+        const s = gl.clientWaitSync(h.sync, gl.SYNC_FLUSH_COMMANDS_BIT, 0);
+        if (s === gl.ALREADY_SIGNALED || s === gl.CONDITION_SATISFIED) break;
+        if (s === gl.WAIT_FAILED) throw new Error('La GPU no terminó el fotograma (WAIT_FAILED)');
+        await new Promise((r) => setTimeout(r, 1));
+      }
+    } finally { gl.deleteSync(h.sync); }
+    const c1 = performance.now();
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, x.pbo[h.slot]);
+    gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, out, 0, x.n);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    if (tm) { tm.fence = (tm.fence || 0) + c1 - c0; tm.copy = (tm.copy || 0) + performance.now() - c1; }
+    return out;
+  }
+
+  /** Descarta una lectura que ya no se va a recoger (cancelación o error). */
+  dropNV12(h) { try { this.renderer.getContext().deleteSync(h.sync); } catch {} }
+
+  disposeAll() { this.slots.forEach((s) => s.clear()); for (const k in this.rt) this.rt[k].dispose(); this.rt = {}; this.size = { w: 0, h: 0 }; this.disposeNV12(); }
 }

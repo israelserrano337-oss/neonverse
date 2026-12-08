@@ -1,5 +1,15 @@
 # Cambios
 
+## 2.8.0 — 08-12-2026
+- **Corregido: faltaba la música al final del vídeo.** El comando de FFmpeg llevaba `-shortest`, que en el FFmpeg 6.0 empaquetado recorta el final del audio (en un clip de 60 s se perdían los últimos 7 s). El audio ya va limitado al tramo con `-t`.
+- **Exportación mucho más rápida.** 60 s a 1080×1920 y 60 FPS en un i5-5200U: de ~12 min a 1 min 48 s (de 5,3 a 33,4 fps).
+  - Codificador «Automático» por defecto: Intel QuickSync si una codificación de prueba real funciona en el equipo; si no, el procesador. El panel indica cuál usará y el resultado cuál usó.
+  - Cada fotograma se convierte a NV12 en la GPU (BT.601 rango limitado, como hacía FFmpeg) y se lee de forma asíncrona: 3,1 MB por fotograma en vez de 8,3 MB y sin conversión de color en el procesador. Anchos que no son múltiplo de 4: camino anterior (RGBA).
+  - Los fotogramas van a FFmpeg desde un Worker por un MessagePort directo al proceso principal, con confirmación por fotograma (como mucho 2 pendientes: se respeta la contrapresión). Si FFmpeg se cae, la exportación termina con un error en vez de quedarse esperando.
+  - En portátiles con dos gráficas se dibuja con la dedicada y la Intel queda libre para QuickSync. Para forzar la integrada: `--gpu=intel` o `NEONVERSE_GPU=intel`.
+- La autoprueba (`--selftest-export`) usa su propia carpeta de datos: antes podía sobrescribir el autoguardado del proyecto real.
+- Verificado: exportación de 60 s (vídeo y audio de 60,000 s, 3600 fotogramas, música hasta el final); fidelidad NV12 frente al camino anterior PSNR 38,8 dB (mínimo 37,75; la conversión de color sola: Y 71,6 dB frente a swscale); H.265, ancho 1078, cancelación y caída de FFmpeg a mitad.
+
 ## 2.7.0 — 15-11-2026
 - **Sistema anticierres.** Antes de cada operación pesada (cargar música o fotos, abrir un proyecto, exportar) se autoguarda el proyecto y se deja una marca. Si la app se cierra a mitad (iOS sin memoria recarga la pestaña sin avisar), al volver aparece «Recuperación tras un cierre»: modo seguro (vista previa en «Rendimiento», sin guardarse en tus ajustes) y opciones «Abrir el proyecto», «Abrir sin la música» o «Empezar proyecto nuevo». Si se repite el cierre en el mismo paso, ya no se ofrece abrir con la música (evita bucles). Los errores de JavaScript se capturan y registran sin romper la interfaz; el contexto gráfico perdido se recupera y recarga las fotos. Registro en Ajustes → «Estabilidad».
 - **Canciones largas (mezclas de 1 h o más) por tramos.** Por encima de 8 min o 60 MB en iPhone (20 min o 300 MB en el PC) ya no se decodifica la canción entera (≈1,3 GB por hora → cierre): se abre un selector para escuchar la mezcla en streaming y elegir el tramo (15 s a 5 min en iPhone, hasta 15 min en el PC). Solo se lee esa parte del archivo: MP3 por índice de tramas (con retardo LAME), M4A/AAC por la tabla de muestras (con lista de edición), WAV por rango de bytes y, para otros formatos, grabación en tiempo real del tramo. El proyecto guarda solo el tramo (WAV), no la mezcla.

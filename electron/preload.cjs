@@ -1,5 +1,8 @@
 // Puente seguro entre la interfaz y el proceso principal (sin acceso directo a Node desde la página).
 const { contextBridge, ipcRenderer } = require('electron');
+// Canal directo para los fotogramas de exportación: el proceso principal manda un MessagePort y se pasa a la página
+// (que lo entrega a un Worker). Así los 3 MB de cada fotograma no cruzan contextBridge ni bloquean la interfaz.
+ipcRenderer.on('export:port', (e) => { window.postMessage({ neonExportPort: true }, '*', e.ports); });
 contextBridge.exposeInMainWorld('neonDesktop', {
   isDesktop: true,
   platform: process.platform,

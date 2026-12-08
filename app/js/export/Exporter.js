@@ -52,6 +52,20 @@ export function bitrateFor(w, h, fps, quality) {
   return Math.round(q.mbps * 1e6 * (w * h) / (1080 * 1920) * Math.sqrt(fps / 30));
 }
 
+export const ENCODERS = [
+  { value: 'auto', label: 'Automático (QuickSync si funciona)' },
+  { value: 'cpu', label: 'Procesador (x264/x265, lento)' },
+  { value: 'qsv', label: 'Intel QuickSync (gráfica Intel)' },
+];
+/**
+ * Codificador que se usará de verdad. «Automático» (o sin elegir) usa QuickSync solo si la prueba real de FFmpeg
+ * pasó para ese códec: en un i5-5200U a 1080×1920 x264 va a ~5 fps y QuickSync a ~45 fps.
+ */
+export function pickEncoder(choice, codec, caps) {
+  if (choice === 'cpu' || choice === 'qsv') return choice;
+  return (codec === 'h265' ? caps?.qsvH265 : caps?.qsvH264) ? 'qsv' : 'cpu';
+}
+
 export class Exporter {
   constructor(app) { this.app = app; this.running = false; this.cancelled = false; }
   get desktop() { return typeof window !== 'undefined' && window.neonDesktop?.isDesktop; }
@@ -90,32 +104,82 @@ export class Exporter {
     document.addEventListener('visibilitychange', onHide);
     try {
       await app.preloadPhotos(W >= 1440 || H >= 2400 ? 4096 : 2048);
-      app.engine.setCanvasSize(W, H);
+      const engine = app.engine;
+      // Escritorio: NV12 hecho en la GPU (1,5 bytes/píxel) salvo anchos no múltiplos de 4 o si se pide RGBA (comparación).
+      const nv12 = !!this.desktop && opt.pixfmt !== 'rgba' && engine.nv12Supported(W, H);
+      if (!nv12) engine.setCanvasSize(W, H);
       const bitrate = opt.bitrateMbps ? Math.round(opt.bitrateMbps * 1e6) : bitrateFor(W, H, fps, opt.quality);
-      sink = this.desktop ? await this.desktopSink(opt, W, H, fps, bitrate, t0, t1) : await this.browserSink(opt, W, H, fps, bitrate, t0, t1);
-      const gl = app.engine.renderer.getContext();
-      const pixels = this.desktop ? new Uint8Array(W * H * 4) : null;
+      sink = this.desktop ? await this.desktopSink(opt, W, H, fps, bitrate, t0, t1, nv12 ? 'nv12' : 'rgba') : await this.browserSink(opt, W, H, fps, bitrate, t0, t1);
+      const gl = engine.renderer.getContext();
       const project = app.store.project;
-      for (let i = 0; i < total; i++) {
-        if (this.cancelled) throw new Error('cancelado');
-        const t = t0 + i / fps;
-        const comp = evaluate(project, t);
-        app.engine.render({ t, comp, project, audioFor: app.audioFor(t), quality, width: W, height: H, target: null });
-        if (this.desktop) {
-          gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-          await sink.frame(pixels);
-        } else {
-          await sink.frame(app.engine.canvas, i);
-        }
-        if (i % 3 === 0 || i === total - 1) {
-          const el = (performance.now() - startedAt) / 1000;
-          const rate = (i + 1) / el;
-          opt.onProgress?.({ frame: i + 1, total, fps: rate, eta: (total - i - 1) / Math.max(0.01, rate), elapsed: el });
-          await new Promise((r) => setTimeout(r, 0)); // deja respirar a la interfaz
+      const tm = { render: 0, read: 0, send: 0 }; // ms acumulados por fase (diagnóstico de velocidad)
+      const loopStart = performance.now();
+      const frameAt = (i) => { const t = t0 + i / fps; return { t, comp: evaluate(project, t), project, audioFor: app.audioFor(t), quality, width: W, height: H, target: null }; };
+      const progress = async (i) => {
+        if (i % 3 !== 0 && i !== total - 1) return;
+        const el = (performance.now() - startedAt) / 1000;
+        const rate = (i + 1) / el;
+        opt.onProgress?.({ frame: i + 1, total, fps: rate, eta: (total - i - 1) / Math.max(0.01, rate), elapsed: el });
+        await new Promise((r) => setTimeout(r, 0)); // deja respirar a la interfaz
+      };
+      if (nv12) {
+        // Tubería: mientras la GPU dibuja y lee el fotograma i, se recoge el i-1 y se pasa al Worker que lo envía a
+        // FFmpeg (la copia por IPC no bloquea este hilo). sink.push espera si hay 2 fotogramas sin confirmar: el orden
+        // y la contrapresión de FFmpeg (drain) se mantienen.
+        const slots = engine.nv12Slots;
+        let prev = null;
+        const ship = async (h) => {
+          const b0 = performance.now();
+          const buf = await sink.getBuffer();
+          const b1 = performance.now();
+          await engine.collectNV12(h, buf, tm);
+          const b2 = performance.now();
+          await sink.push(buf);
+          tm.read += b2 - b1; tm.send += b1 - b0 + performance.now() - b2;
+        };
+        try {
+          for (let i = 0; i < total; i++) {
+            if (this.cancelled) throw new Error('cancelado');
+            const a0 = performance.now();
+            engine.drawNV12(frameAt(i));
+            const h = engine.readNV12(i % slots); // la GPU dibuja y lee i mientras se recoge y envía i-1
+            tm.render += performance.now() - a0;
+            const p = prev; prev = h;
+            if (p) await ship(p);
+            const a1 = performance.now();
+            await progress(i);
+            tm.ui = (tm.ui || 0) + performance.now() - a1;
+          }
+          const last = prev; prev = null;
+          if (last) await ship(last);
+          await sink.flush(); // todos los fotogramas escritos en FFmpeg
+        } finally { if (prev) engine.dropNV12(prev); }
+      } else {
+        const pixels = this.desktop ? new Uint8Array(W * H * 4) : null;
+        for (let i = 0; i < total; i++) {
+          if (this.cancelled) throw new Error('cancelado');
+          const a0 = performance.now();
+          engine.render(frameAt(i));
+          const a1 = performance.now();
+          if (this.desktop) {
+            gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+            const a2 = performance.now();
+            await sink.frame(pixels);
+            tm.read += a2 - a1; tm.send += performance.now() - a2;
+          } else {
+            await sink.frame(engine.canvas, i);
+            tm.send += performance.now() - a1;
+          }
+          tm.render += a1 - a0;
+          await progress(i);
         }
       }
+      const loopEnd = performance.now();
       const result = await sink.finish();
-      return { ...result, seconds: (performance.now() - startedAt) / 1000, frames: total, width: W, height: H, fps, interrupted: hiddenWarn };
+      const msPerFrame = Object.fromEntries(Object.entries(tm).map(([k, v]) => [k, +(v / total).toFixed(1)]));
+      const phases = { setup: +((loopStart - startedAt) / 1000).toFixed(2), frames: +((loopEnd - loopStart) / 1000).toFixed(2), finish: +((performance.now() - loopEnd) / 1000).toFixed(2) };
+      console.log(`[export] ${nv12 ? 'NV12 en GPU' : 'RGBA'} · fases (s) ${JSON.stringify(phases)} · ms por fotograma`, JSON.stringify(msPerFrame));
+      return { ...result, msPerFrame, pixfmt: nv12 ? 'nv12' : 'rgba', seconds: (performance.now() - startedAt) / 1000, frames: total, width: W, height: H, fps, interrupted: hiddenWarn };
     } catch (e) {
       try { await sink?.cancel(); } catch {}
       throw e;
@@ -132,7 +196,7 @@ export class Exporter {
   cancel() { this.cancelled = true; }
 
   // ------------------------------------------------------------ escritorio: FFmpeg en el proceso principal
-  async desktopSink(opt, W, H, fps, bitrate, t0, t1) {
+  async desktopSink(opt, W, H, fps, bitrate, t0, t1, pixfmt = 'rgba') {
     const app = this.app, d = window.neonDesktop;
     const a = app.store.project.audio;
     let audio = null;
@@ -141,15 +205,23 @@ export class Exporter {
       if (item) audio = { bytes: new Uint8Array(await item.blob.arrayBuffer()), name: item.name, start: (a.trimStart || 0) + t0, duration: t1 - t0 };
     }
     const q = QUALITIES.find((x) => x.id === opt.quality) || QUALITIES[2];
+    const encoder = pickEncoder(opt.encoder, opt.codec, opt.encoder === 'cpu' || opt.encoder === 'qsv' ? null : await this.capabilities());
+    console.log(`[export] codificador ${encoder} (elegido: ${opt.encoder || 'auto'})`);
+    // NV12: los fotogramas van por un MessagePort directo al proceso principal (lo entrega el preload al empezar)
+    const portP = pixfmt === 'nv12' ? waitExportPort() : null;
     const job = await d.exportStart({
-      width: W, height: H, fps, codec: opt.codec, encoder: opt.encoder, crf: q.crf, bitrate: opt.bitrateMbps ? bitrate : 0,
+      width: W, height: H, fps, pixfmt, codec: opt.codec, encoder, crf: q.crf, bitrate: opt.bitrateMbps ? bitrate : 0,
       audio, audioBitrate: opt.audioBitrate || 192, fadeOut: opt.fadeOut || 0, folder: opt.folder, fileName: opt.fileName,
     });
-    if (!job.ok) throw new Error(job.error || 'No se pudo iniciar FFmpeg');
+    if (!job.ok) { portP?.cancel(); throw new Error(job.error || 'No se pudo iniciar FFmpeg'); }
+    const stream = portP ? new FrameStream(await portP, (W * H * 3) / 2) : null;
     return {
       frame: async (px) => { const r = await d.exportFrame(px); if (!r.ok) throw new Error(r.error || 'FFmpeg dejó de aceptar fotogramas'); },
-      finish: async () => { const r = await d.exportFinish(); if (!r.ok) throw new Error(r.error || 'FFmpeg falló al cerrar el vídeo'); return { path: r.path, size: r.size, log: r.log }; },
-      cancel: () => d.exportCancel(),
+      getBuffer: () => stream.getBuffer(),
+      push: (buf) => stream.push(buf),
+      flush: () => stream.flush(),
+      finish: async () => { stream?.close(); const r = await d.exportFinish(); if (!r.ok) throw new Error(r.error || 'FFmpeg falló al cerrar el vídeo'); return { path: r.path, size: r.size, log: r.log, encoder }; },
+      cancel: () => { stream?.close(); return d.exportCancel(); },
     };
   }
 
@@ -212,6 +284,53 @@ export class Exporter {
       cancel: async () => { try { venc.close(); } catch {} },
     };
   }
+}
+
+/** Espera el MessagePort de exportación que el preload reenvía a la página (window.postMessage con el puerto). */
+function waitExportPort(ms = 10000) {
+  let on, timer;
+  const p = new Promise((resolve, reject) => {
+    on = (e) => {
+      if (e.source !== window || e.data?.neonExportPort !== true || !e.ports?.[0]) return;
+      window.removeEventListener('message', on); clearTimeout(timer); resolve(e.ports[0]);
+    };
+    window.addEventListener('message', on);
+    timer = setTimeout(() => { window.removeEventListener('message', on); reject(new Error('No llegó el canal de exportación')); }, ms);
+  });
+  p.cancel = () => { window.removeEventListener('message', on); clearTimeout(timer); p.catch(() => {}); };
+  return p;
+}
+
+/**
+ * Envío de fotogramas NV12 al proceso principal desde un Worker: la página le transfiere el búfer (sin copia), el
+ * Worker lo copia al MessagePort (fuera de este hilo) y se lo devuelve para reutilizarlo. El proceso principal
+ * confirma cada fotograma al escribirlo en FFmpeg (tras «drain» si hace falta); como mucho MAX_PENDING sin confirmar.
+ */
+const MAX_PENDING = 2;
+class FrameStream {
+  constructor(port, bytes) {
+    this.pool = Array.from({ length: MAX_PENDING + 2 }, () => new Uint8Array(bytes));
+    this.sent = 0; this.acked = 0; this.error = null; this.waiters = [];
+    this.worker = new Worker(new URL('./frame-sender.js', import.meta.url));
+    this.worker.onmessage = ({ data }) => {
+      if (data.ret) this.pool.push(data.ret);
+      if (typeof data.ack === 'number') this.acked = Math.max(this.acked, data.ack);
+      if (data.error) this.error = new Error(data.error);
+      this.wake();
+    };
+    this.worker.onerror = (e) => { this.error = new Error('Worker de exportación: ' + (e.message || 'error')); this.wake(); };
+    this.worker.postMessage({ port }, [port]);
+  }
+  wake() { const w = this.waiters; this.waiters = []; w.forEach((f) => f()); }
+  async until(cond) { while (!cond()) { if (this.error) throw this.error; await new Promise((r) => this.waiters.push(r)); } if (this.error) throw this.error; }
+  async getBuffer() { await this.until(() => this.pool.length > 0); return this.pool.pop(); }
+  async push(buf) {
+    await this.until(() => this.sent - this.acked < MAX_PENDING);
+    this.sent++;
+    this.worker.postMessage({ buf }, [buf.buffer]);
+  }
+  flush() { return this.until(() => this.acked >= this.sent); }
+  close() { try { this.worker.terminate(); } catch {} this.error ||= new Error('cancelado'); this.wake(); }
 }
 
 async function encodeAudio(buffer, cfg, start, duration, muxer, kind, fadeOut = 0) {

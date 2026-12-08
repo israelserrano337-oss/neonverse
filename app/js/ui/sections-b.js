@@ -11,7 +11,7 @@ import { PHOTO_CLIP_PARAMS } from '../studios/photos.js';
 import { TRANSITIONS, TRANSITION_PARAMS } from '../studios/transitions.js';
 import { EFFECTS, EFFECT_PARAMS, LIGHTING_PARAMS } from '../studios/effects.js';
 import { PALETTE_PRESETS, PALETTE_PARAMS, allPalettes } from '../studios/palettes.js';
-import { EXPORT_PRESETS, RESOLUTIONS, QUALITIES, DURATIONS, STARTS, outputSize, bitrateFor, exportRange } from '../export/Exporter.js';
+import { EXPORT_PRESETS, RESOLUTIONS, QUALITIES, DURATIONS, STARTS, ENCODERS, outputSize, bitrateFor, exportRange, pickEncoder } from '../export/Exporter.js';
 import { clipLabel } from '../timeline/TimelineView.js';
 import { isIOS, shareVideo } from '../export/mobile.js';
 import { CrashGuard, OPS } from '../core/crashguard.js';
@@ -204,7 +204,7 @@ export function renderExport(app, body) {
   app.exporter.capabilities().then((c) => {
     capInfo = c;
     caps.textContent = c.desktop
-      ? `FFmpeg ${c.version || ''}: H.264 ${c.h264 ? '✓' : '✗'} · H.265 ${c.h265 ? '✓' : '✗'} · Intel QuickSync ${c.qsv ? '✓' : '✗'}`
+      ? `FFmpeg ${c.version || ''}: H.264 ${c.h264 ? '✓' : '✗'} · H.265 ${c.h265 ? '✓' : '✗'} · Intel QuickSync ${c.qsv ? '✓' : '✗ (no funciona en este equipo)'} · Automático usará ${pickEncoder('auto', ex.codec, c) === 'qsv' ? 'QuickSync' : 'el procesador'}`
       : `Navegador (WebCodecs): H.264 ${c.h264 ? '✓' : '✗'} · H.265 ${c.h265 ? '✓' : '✗'}${c.webcodecs ? '' : ' — este navegador no puede exportar: usa la app de escritorio'}`;
   });
   const set = (k, v, label = 'Ajuste de exportación') => { app.store.commit(label, (pp) => { pp.export[k] = v; }); app.renderSection(); };
@@ -241,7 +241,7 @@ export function renderExport(app, body) {
     btnRow(button('▶ Previsualizar el tramo', () => { app.player.loop = { enabled: true, a: r0, b: r1 }; app.updateTransport(); app.timeline.dirty = true; app.player.play(r0); }))));
   body.append(group('Calidad y codificación', true,
     select({ label: 'Códec', options: [{ value: 'h264', label: 'MP4 H.264 (máxima compatibilidad)' }, { value: 'h265', label: 'MP4 H.265 / HEVC (si es compatible)' }], value: ex.codec, onChange: (v) => set('codec', v) }),
-    window.neonDesktop?.isDesktop ? select({ label: 'Codificador', options: [{ value: 'cpu', label: 'Procesador (x264/x265)' }, { value: 'qsv', label: 'Intel QuickSync (gráfica Intel)' }], value: ex.encoder || 'cpu', onChange: (v) => set('encoder', v) }) : null,
+    window.neonDesktop?.isDesktop ? select({ label: 'Codificador', options: ENCODERS, value: ex.encoder || 'auto', onChange: (v) => set('encoder', v) }) : null,
     select({ label: 'Calidad', options: QUALITIES.map((x) => ({ value: x.id, label: x.label })), value: ex.quality, onChange: (v) => set('quality', v) }),
     slider({ label: 'Bitrate manual (Mbps, 0 = automático)', min: 0, max: 80, step: 1, value: ex.bitrateMbps || 0, onChange: (v) => set('bitrateMbps', v) }),
     select({ label: 'Audio', options: [{ value: 0, label: 'Sin audio' }, { value: 128, label: 'AAC 128 kbps' }, { value: 192, label: 'AAC 192 kbps' }, { value: 320, label: 'AAC 320 kbps' }], value: ex.audioBitrate ?? 192, onChange: (v) => set('audioBitrate', v) }),
@@ -261,11 +261,11 @@ export function renderExport(app, body) {
     const fadeOut = (ex.clipSeconds || 0) > 0 && ex.fadeOut !== false && range[1] < app.store.duration - 0.05 ? 0.8 : 0;
     try {
       const r = await app.exporter.run({
-        width: size.w, height: size.h, fps: ex.fps, codec: ex.codec, encoder: ex.encoder || 'cpu', quality: ex.quality, bitrateMbps: ex.bitrateMbps || 0, audioBitrate: ex.audioBitrate ?? 192,
+        width: size.w, height: size.h, fps: ex.fps, codec: ex.codec, encoder: ex.encoder || 'auto', quality: ex.quality, bitrateMbps: ex.bitrateMbps || 0, audioBitrate: ex.audioBitrate ?? 192,
         fileName: (ex.fileName || p.name) + ((ex.clipSeconds || 0) > 0 && range[1] - range[0] < app.store.duration - 0.05 ? `-${ex.clipSeconds}s` : ''), folder: ex.folder, range, fadeOut,
         onProgress: (s) => { prog.firstChild.style.width = `${(s.frame / s.total) * 100}%`; status.textContent = `Fotograma ${s.frame}/${s.total} · ${s.fps.toFixed(1)} fps · quedan ${formatTime(s.eta)}`; },
       });
-      status.textContent = `✓ Terminado en ${formatTime(r.seconds)}: ${r.path} (${(r.size / 1e6).toFixed(1)} MB)` + (r.noAudioReason ? ` · SIN AUDIO: ${r.noAudioReason}` : '') + (r.interrupted ? ' · Saliste de la app durante la exportación: revisa el vídeo.' : '');
+      status.textContent = `✓ Terminado en ${formatTime(r.seconds)}${r.encoder ? ` (${r.encoder === 'qsv' ? 'QuickSync' : 'procesador'})` : ''}: ${r.path} (${(r.size / 1e6).toFixed(1)} MB)` + (r.noAudioReason ? ` · SIN AUDIO: ${r.noAudioReason}` : '') + (r.interrupted ? ' · Saliste de la app durante la exportación: revisa el vídeo.' : '');
       toast('Vídeo exportado');
       if (window.neonDesktop?.isDesktop && r.path) body.append(btnRow(button('Abrir carpeta', () => window.neonDesktop.showItem(r.path))));
       if (r.file) {

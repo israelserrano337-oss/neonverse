@@ -786,7 +786,9 @@ async function selftest(app) {
     await app.importProjectData(proj);
     console.log('[selftest] proyecto', app.store.project.name, JSON.stringify(app.store.project.timeline.tracks.tunnels.slice(0, 2).map((c) => [c.type, c.start])));
     const caps = await app.exporter.capabilities();
-    const [qPath, qa, qb, qw, qh, qbs] = q.split('|');
+    console.log('[selftest] gpu', JSON.stringify(app.engine.info()));
+    const [qPath, qa, qb, qw, qh, qbs, qfps, qenc, qpix, qcodec, qcancel] = q.split('|');
+    if (+qcancel > 0) setTimeout(() => app.exporter.cancel(), +qcancel); // prueba de cancelación a mitad
     if (qbs === 'studio') { // sin fotos ni clips 3D: el vídeo usa las capas de los estudios combinadas
       app.store.commit('selftest', (pp) => { for (const k of ['tunnels', 'meshes', 'equalizers', 'particles', 'photos']) pp.timeline.tracks[k] = []; pp.photos = []; pp.studio.tunnels = [{ id: 'st', type: 'hexgrid', params: {} }]; pp.studio.meshes = [{ id: 'sm', type: 'lattice', params: {} }]; pp.studio.equalizers = [{ id: 'se', type: 'reactor', params: {} }]; });
     } else if (qbs) { app.bsSet({ enabled: true, transition: 'cut' }); app.bsMode(qbs); console.log('[selftest] beatsync', JSON.stringify(app.bsEvents().map((e) => +e.t.toFixed(3)))); }
@@ -795,7 +797,7 @@ async function selftest(app) {
     const name = out.slice(out.lastIndexOf('/') + 1).replace(/\.mp4$/i, '');
     let clipRange = null, clipFade = 0;
     if (/^clip\d+$/.test(qa || '')) { const { exportRange } = await import('./export/Exporter.js'); clipRange = exportRange({ total: app.store.duration, duration: +qa.slice(4), start: 'drop', analysis: app.analysis, trimStart: app.store.project.audio?.trimStart || 0 }); clipFade = 0.8; console.log('[selftest] tramo', JSON.stringify(clipRange)); }
-    const r = await app.exporter.run({ fadeOut: clipFade, width: parseInt(qw, 10) || 540, height: parseInt(qh, 10) || 960, fps: 30, codec: 'h264', encoder: 'cpu', quality: 'normal', audioBitrate: 192, fileName: name, folder, range: clipRange || [Number.isFinite(parseFloat(qa)) ? +qa : 10, Number.isFinite(parseFloat(qb)) ? +qb : 14] });
+    const r = await app.exporter.run({ fadeOut: clipFade, width: parseInt(qw, 10) || 540, height: parseInt(qh, 10) || 960, fps: parseInt(qfps, 10) || 30, codec: qcodec || 'h264', encoder: qenc || 'cpu', pixfmt: qpix || undefined, quality: 'normal', audioBitrate: 192, fileName: name, folder, range: clipRange || [Number.isFinite(parseFloat(qa)) ? +qa : 10, Number.isFinite(parseFloat(qb)) ? +qb : 14] });
     done({ ok: true, caps, ...r });
   } catch (e) { done({ ok: false, error: String(e.stack || e) }); }
 }

@@ -1,5 +1,10 @@
 # Cambios
 
+## 2.9.6 — 20-12-2026
+- **La app muestra su número de versión**: en la pantalla de carga, en la barra superior (también en iPhone), en Ajustes → Sistema y en el título de la pestaña.
+- **El MP4 lleva la versión en el nombre** (`neonverse-video-60s-v2.9.6.mp4`), para saber con qué versión se hizo cada vídeo.
+- `scripts/build-web.mjs` genera `app/js/version.js` a partir de `package.json`; una prueba comprueba que coinciden.
+
 ## 2.9.5 — 20-12-2026
 - **Túneles más tenues sobre una foto a pantalla completa de fondo** (opacidad ×0,7 y brillo ×0,85). Sus líneas, sumadas encima, cruzaban la cara; en un vídeo del iPhone, el final quedaba cargado y era donde más saltaba el brillo.
 

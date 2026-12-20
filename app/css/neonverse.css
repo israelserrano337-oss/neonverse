@@ -24,6 +24,8 @@ button, input, select { font: inherit; color: inherit; }
 .boot-bar { width: 220px; height: 3px; background: #1a1433; border-radius: 3px; overflow: hidden; }
 .boot-bar i { display: block; height: 100%; width: 40%; background: var(--grad); animation: load 1.2s ease-in-out infinite; }
 #boot p { color: var(--dim); margin: 0; font-size: 13px; }
+#boot .boot-ver { font-size: 12px; opacity: .8; margin-top: 4px; }
+.app-ver { flex: none; font-size: 12px; font-weight: 600; color: var(--dim); border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
 @keyframes load { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
 @keyframes pulse { 50% { filter: drop-shadow(0 0 40px rgba(0, 240, 255, .55)); } }
 

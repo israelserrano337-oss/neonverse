@@ -228,3 +228,15 @@ Creado a las 15:39, una hora después de publicar la 2.9.4. Es un montaje regene
 
 La diferencia a la vista es sutil: las líneas siguen ahí, algo más suaves.
 
+## Anexo 2.9.6: cuarto MP4 del iPhone y número de versión
+
+El vídeo se creó a las 16:06, unos minutos después de publicar la 2.9.5 (15:59). No se puede saber si el iPhone ya tenía la 2.9.5 o seguía con la 2.9.4 en caché. Por eso, desde la 2.9.6 la app muestra su versión y el MP4 la lleva en el nombre.
+
+**Medidas:**
+- luma media 80,4 y ningún fotograma casi negro (antes 58,3 y 12 %);
+- tempo de 165 BPM, igual que en el anterior;
+- 12 saltos de brillo por encima de 12,5, con un máximo de 34,4 a los 38,63 s;
+- los saltos de 32–42 s suben de golpe en un fotograma y luego bajan en unos 10 fotogramas, al entrar una foto nueva muy clara.
+
+**Lo que se probó en el navegador:** un cambio entre dos fotos de fondo a pantalla completa (cyberpunk, semilla 7) sube de forma suave, como mucho 0,5 de luma por fotograma. Ese caso no reproduce los saltos. Queda pendiente reproducirlos con fotos reales.
+

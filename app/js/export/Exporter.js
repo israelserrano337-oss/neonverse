@@ -1,6 +1,7 @@
 // Exportador MP4: vuelve a dibujar cada fotograma en t = inicio + i/fps (no graba la pantalla).
 // Escritorio: píxeles → FFmpeg (H.264/H.265, CPU o Intel QuickSync). Navegador: WebCodecs + mp4-muxer.
 import { evaluate } from '../timeline/model.js';
+import { APP_VERSION } from '../version.js';
 import { CrashGuard } from '../core/crashguard.js';
 import { PositionedSink, aacAudioSpecificConfig, isIOS, canShareVideo, keepAwake } from './mobile.js';
 
@@ -86,6 +87,7 @@ export class Exporter {
    */
   async run(opt) {
     if (this.running) throw new Error('Ya hay una exportación en curso');
+    opt = { ...opt, fileName: withVersion(opt.fileName || 'neonverse-video') };
     const app = this.app;
     this.running = true; this.cancelled = false;
     const { width: W, height: H, fps } = opt;
@@ -364,4 +366,10 @@ async function encodeAudio(buffer, cfg, start, duration, muxer, kind, fadeOut = 
   }
   await enc.flush();
   enc.close();
+}
+
+/** Añade la versión de la app al nombre del MP4 (neonverse-video-60s → neonverse-video-60s-v2.9.6), sin repetirla. */
+export function withVersion(name, version = APP_VERSION) {
+  const tag = '-v' + version;
+  return String(name).endsWith(tag) ? String(name) : String(name) + tag;
 }

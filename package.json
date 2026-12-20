@@ -1,7 +1,7 @@
 {
   "name": "neonverse-ai",
   "productName": "NEONVERSE AI",
-  "version": "2.9.5",
+  "version": "2.9.6",
   "description": "NEONVERSE AI 2.0 — Futuristic Music Video Studio: túneles 3D, mallas eléctricas, fotografías animadas y Auto Director sincronizado con la música, con exportación MP4 real.",
   "author": "NEONVERSE",
   "license": "UNLICENSED",
@@ -13,6 +13,7 @@
     "vendor": "node scripts/vendor.mjs",
     "web": "node scripts/serve.mjs",
     "build:web": "node scripts/build-web.mjs",
+    "version": "node scripts/build-web.mjs",
     "start": "electron .",
     "test": "node --test test/*.test.mjs",
     "icons": "python3 scripts/build-icons.py",

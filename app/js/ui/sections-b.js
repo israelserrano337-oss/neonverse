@@ -1,6 +1,7 @@
 // Paneles: Música, Sincronización, Línea de tiempo, Paletas, Exportador, Biblioteca, Ajustes.
 import { el, slider, select, toggle, color, button, group, hint, note, btnRow, paramsForm, toast, modal, promptText } from './controls.js';
 import { SYNC_MODULES, TRACKS, TRACK_LABELS } from '../core/store.js';
+import { APP_VERSION } from '../version.js';
 import { uid, deepClone, withDefaults, formatTime, clamp } from '../core/util.js';
 import { SECTION_NAMES } from '../director/AutoDirector.js';
 import { TUNNELS, TUNNEL_PARAMS, TUNNEL_BY_ID } from '../studios/tunnels.js';
@@ -347,6 +348,7 @@ export function renderSettings(app, body) {
     btnRow(button('Liberar memoria de la GPU', () => { app.engine.disposeAll(); app.resizePreview(true); toast('Memoria liberada'); }))));
   const i = app.engine.info();
   body.append(group('Sistema', false, el('div', { class: 'kv' },
+    el('b', {}, 'Versión'), el('span', {}, APP_VERSION),
     el('b', {}, 'Gráfica'), el('span', {}, i.renderer), el('b', {}, 'WebGL 2'), el('span', {}, i.webgl2 ? 'sí' : 'no'), el('b', {}, 'Render HDR'), el('span', {}, i.hdr ? 'sí (16 bits)' : 'no (8 bits)'),
     el('b', {}, 'Textura máx.'), el('span', {}, String(i.maxTexture)), el('b', {}, 'Versión'), el('span', {}, 'NEONVERSE AI 2.0.0'), el('b', {}, 'Modo'), el('span', {}, window.neonDesktop?.isDesktop ? 'Escritorio (Electron + FFmpeg)' : 'Web'))));
   body.append(group('Restablecer', false, btnRow(button('Borrar preferencias', () => { localStorage.removeItem('neonverse-prefs'); toast('Preferencias borradas: recarga la app'); }, 'ghost-btn danger'))));

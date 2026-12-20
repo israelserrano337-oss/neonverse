@@ -19,7 +19,7 @@
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
 </head>
 <body>
-  <div id="boot"><img src="assets/brand/logo-vertical.svg" alt="NEONVERSE AI 2.0"><div class="boot-bar"><i></i></div><p id="boot-msg">Iniciando motor…</p></div>
+  <div id="boot"><img src="assets/brand/logo-vertical.svg" alt="NEONVERSE AI 2.0"><div class="boot-bar"><i></i></div><p id="boot-msg">Iniciando motor…</p><p id="boot-ver" class="boot-ver"></p></div>
 
   <div id="app" class="hidden">
     <nav id="nav" aria-label="Menú principal">
@@ -30,6 +30,7 @@
     <main id="center">
       <header id="topbar">
         <img class="top-logo" src="assets/brand/logo-horizontal.svg" alt="NEONVERSE AI 2.0">
+        <span id="app-ver" class="app-ver" title="Versión de NEONVERSE"></span>
         <input id="project-name" class="glass-input" spellcheck="false" aria-label="Nombre del proyecto">
         <div class="top-group">
           <select id="aspect-select" class="glass-select" title="Formato del vídeo">

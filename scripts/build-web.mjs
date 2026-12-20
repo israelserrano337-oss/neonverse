@@ -8,6 +8,9 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const app = join(root, 'app');
+// Número de versión visible en la app (y en el nombre del MP4), siempre igual al de package.json
+const pkgVersion = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
+writeFileSync(join(app, 'js', 'version.js'), `// Generado por scripts/build-web.mjs a partir de package.json: no editar a mano\nexport const APP_VERSION = '${pkgVersion}';\n`);
 const walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
 const files = walk(app).map((p) => relative(app, p).split('\\').join('/')).filter((f) => f !== 'sw.js').sort();
 const hash = createHash('sha256');
@@ -40,4 +43,4 @@ writeFileSync(join(out, '.nojekyll'), '');
 writeFileSync(join(out, 'README.md'), '# NEONVERSE AI 2.0 (web)\n\nVersión web para iPhone y navegador. Publicada con GitHub Pages desde la raíz de este repositorio.\n');
 const n = walk(out).length;
 const mb = walk(out).reduce((s, p) => s + statSync(p).size, 0) / 1e6;
-console.log(`[web] versión ${version} · ${n} archivos · ${mb.toFixed(1)} MB en dist-web/`);
+console.log(`[web] NEONVERSE ${pkgVersion} · caché ${version} · ${n} archivos · ${mb.toFixed(1)} MB en dist-web/`);

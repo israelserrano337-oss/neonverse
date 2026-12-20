@@ -1,5 +1,6 @@
 // NEONVERSE AI 2.0 — arranque y coordinación de módulos.
 import { Store, newProject, normalizeProject, TRACKS } from './core/store.js';
+import { APP_VERSION } from './version.js';
 import { MediaStore } from './core/media.js';
 import { uid, debounce, clamp, formatTime, deepClone, schemaDefaults } from './core/util.js';
 import { Player } from './audio/player.js';
@@ -58,6 +59,9 @@ class App {
   // ---------------------------------------------------------------- arranque
   async init() {
     const msg = (t) => { document.getElementById('boot-msg').textContent = t; };
+    // Versión a la vista (carga y barra superior): así se sabe con qué versión se hizo cada vídeo
+    for (const id of ['boot-ver', 'app-ver']) { const v = document.getElementById(id); if (v) v.textContent = 'v' + APP_VERSION; }
+    document.title = `NEONVERSE AI 2.0 · v${APP_VERSION}`;
     msg('Creando motor gráfico…');
     this.canvas = document.getElementById('view');
     try { this.engine = new Engine(this.canvas); }

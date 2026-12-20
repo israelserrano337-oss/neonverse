@@ -1,5 +1,13 @@
 # Cambios
 
+## 2.9.0 — 20-12-2026
+- **Corregido: las fotos del Auto Director no se veían.** Beat-Sync (activado al añadir las primeras fotos) sustituía la pista de fotos y tapaba el 3D toda la canción. «Generar vídeo» lo pone en pausa y lo avisa.
+- **Fotos mejor integradas:** marcos de tamaño fijo dentro del cuadro (las horizontales ya no se salen del 9:16), fotos horizontales en forma, sin fotos delante a pantalla completa en drops, menos mezcla aditiva y brillo igualado en todas.
+- **iPhone:** lienzos de fotos liberados tras subirlos a la GPU, texturas de 1280 px en la vista previa del móvil y 2048 como máximo al exportar, capas de foto reutilizadas (sin tirones en cada cambio), resolución dinámica de la vista previa y sin `backdrop-filter` en móvil.
+- **Visuales nuevas:** túneles Rejilla synthwave, Aurora boreal, Panal neón y Circuito; partículas Lluvia digital y Ondas al bombo (22 túneles y 10 estilos de partículas).
+- **Corregido:** «Movimiento de cámara» en los túneles de shader y «Reacción musical» en las partículas no hacían nada.
+- Informe completo y lo que queda por probar en el iPhone real: `docs/AUDITORIA-2.9.md`.
+
 ## 2.8.0 — 08-12-2026
 - **Corregido: faltaba la música al final del vídeo.** El comando de FFmpeg llevaba `-shortest`, que en el FFmpeg 6.0 empaquetado recorta el final del audio (en un clip de 60 s se perdían los últimos 7 s). El audio ya va limitado al tramo con `-t`.
 - **Exportación mucho más rápida.** 60 s a 1080×1920 y 60 FPS en un i5-5200U: de ~12 min a 1 min 48 s (de 5,3 a 33,4 fps).

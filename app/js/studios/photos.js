@@ -243,11 +243,21 @@ export function buildPhotoLayer(p, env) {
       const D = layer === 'back' ? 22 + p.depth * 10 : 4 + p.depth * 4;
       const fov = (env.fov ?? 70) * Math.PI / 180;
       const hh = D * Math.tan(fov / 2), hw = hh * env.aspect;
-      const cropAspect = (ph.aspect * (p.cropW ?? 1)) / (p.cropH ?? 1);
+      let cx = p.cropX ?? 0, cy = p.cropY ?? 0, cw = p.cropW ?? 1, ch = p.cropH ?? 1;
+      const cropAspect = (ph.aspect * cw) / ch;
       const frameAspect = hw / hh;
       let w, hgt;
       const cover = (p.fit ?? 'cover') === 'cover';
-      if ((cropAspect > frameAspect) === cover) { hgt = 2 * hh; w = hgt * cropAspect; } else { w = 2 * hw; hgt = w / cropAspect; }
+      if (p.framed) {
+        // Enmarcada en la escena: el marco tiene siempre el mismo tamaño dentro del cuadro (cuadrado para círculo,
+        // hexágono y rombo; con la forma del vídeo para el resto) y la foto lo llena recortándose por el centro.
+        // Antes el marco tomaba la forma de la foto: una foto horizontal en vídeo vertical se salía por los lados.
+        const shape = p.mask === 'circle' || p.mask === 'hexagon' || p.mask === 'diamond';
+        if (shape) { w = hgt = 2 * Math.min(hw, hh); } else { w = 2 * hw; hgt = 2 * hh; }
+        const box = w / hgt;
+        if (cropAspect > box) { const nw = cw * box / cropAspect; cx += (cw - nw) / 2; cw = nw; }
+        else { const nh = ch * cropAspect / box; cy += (ch - nh) / 2; ch = nh; }
+      } else if ((cropAspect > frameAspect) === cover) { hgt = 2 * hh; w = hgt * cropAspect; } else { w = 2 * hw; hgt = w / cropAspect; }
       const kpP = Math.min(1, a.kickPulse || 0) * (p.react ?? 1); const sc = (p.scale ?? 1) * (1 + 0.035 * kpP);
       // Movimiento a lo largo del clip (función de prog)
       const mA = p.motionAmount ?? 0.5, ease = prog * prog * (3 - 2 * prog);
@@ -280,7 +290,7 @@ export function buildPhotoLayer(p, env) {
       plane.scale.set(w * sc * hitScale, hgt * sc * hitScale, 1);
       group.position.set((p.offsetX ?? 0) * hw - cam[0] * par * 0.8, (p.offsetY ?? 0) * hh - cam[1] * par * 0.8, -D + dz);
       group.rotation.set(rx + cam[1] * par * 0.06, ry + cam[0] * par * 0.06, ((p.rotate ?? 0) * Math.PI) / 180);
-      u.uCrop.value.set(p.cropX ?? 0, 1 - (p.cropY ?? 0) - (p.cropH ?? 1), p.cropW ?? 1, p.cropH ?? 1);
+      u.uCrop.value.set(cx, 1 - cy - ch, cw, ch);
       u.uZoom.value = zoom * (1 + 0.05 * kpP);
       u.uURot.value = 0;
       u.uUVOff.value.set(offX + (fxId === 'parallax' ? -cam[0] * 0.02 * A : 0), offY);

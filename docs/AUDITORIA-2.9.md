@@ -1,0 +1,99 @@
+# Auditoría general y mejoras — NEONVERSE AI 2.9.0 (iPhone 15)
+
+Fecha: 20-12-2026 · Base: 2.8.0 (commit 10b072e) · Uso principal: Safari / app de pantalla de inicio en iPhone 15.
+
+## 1. Resumen
+
+| Problema | Causa | Estado |
+|---|---|---|
+| Las fotos no se integraban con el Auto Director | Beat-Sync (que se activa solo al añadir las primeras fotos) sustituía la pista de fotos: tras «Generar vídeo» se veía su pase a pantalla completa, que tapaba el 3D durante toda la canción, y no las fotos del director | **Corregido** |
+| Las fotos horizontales enmarcadas se salían del vídeo vertical | El marco tomaba la forma de la foto: un hexágono o un círculo con una foto 3:2 era más ancho que el cuadro 9:16 y además cambiaba de tamaño en cada foto | **Corregido** |
+| Las fotos tapaban el 3D o quedaban lavadas | En drops y subidas el director podía poner fotos delante a pantalla completa y usaba mucho la mezcla aditiva (sobre el neón la foto se lava) | **Corregido** |
+| Fotos horizontales recortadas a un tercio | A pantalla completa en 9:16 solo se ve el 37 % del ancho de una foto 3:2 | **Corregido**: van en una forma (círculo, hexágono o rombo) |
+| Brillo desigual entre fotos | La igualación fuerte solo se aplicaba en los cambios al golpe | **Corregido**: todas las fotos del director |
+| Memoria en iPhone | Cada foto se guardaba dos veces: un lienzo de 2048 px en la RAM (16 MB) y su textura en la GPU (21 MB). Safari limita la memoria total de lienzos: con muchas fotos se quedaban en negro o se cerraba la pestaña | **Corregido** |
+| Tirones al cambiar de foto | Cada cambio de foto creaba una malla nueva (96×96) y subía la textura en ese mismo fotograma | **Corregido** |
+| Coste de composición en iPhone | Cinco capas con `backdrop-filter` (desenfoque) encima de un lienzo WebGL que se redibuja 30 veces por segundo | **Corregido** |
+| «Movimiento de cámara» no hacía nada en 5 túneles | Un comentario se tragaba la línea `u.uCam.value = p.camera` (Plasma, Fractal, Holográfico, Energía, Ondas) | **Corregido** |
+| «Reacción musical» no hacía nada en las partículas | Igual: `u.uReact.value = p.react` estaba dentro de un comentario | **Corregido** |
+| GitHub Pages | Revisado: activo, público, se publica desde `main` / raíz con HTTPS obligatorio. No hay que cambiar nada en Settings → Pages | Correcto |
+
+## 2. Cambios de la 2.9.0
+
+### Fotos en el Auto Director
+- **«Generar vídeo» pausa Beat-Sync** si hay fotos, y lo avisa: «Beat-Sync en pausa: ahora mandan las fotos del Auto Director. Puedes volver a activarlo en Fotos.» (`main.js → runDirector`).
+- **Marcos de tamaño fijo dentro del cuadro** (`photos.js`): círculo, hexágono y rombo son cuadrados; marco redondeado, bordes suaves y marco neón tienen la forma del vídeo. La foto llena el marco recortándose por el centro. Se acabaron los marcos que se salen o que cambian de tamaño en cada golpe.
+- **Reparto de capas** (`AutoDirector.js`): sin marco, la foto va casi siempre de fondo (el 3D brilla encima). Delante a pantalla completa solo en intro, pausa y final. La mezcla aditiva baja de peso 2 a 0,4.
+- **Fotos horizontales en vídeo vertical**: siempre en forma (círculo, hexágono o rombo; se usa la del perfil si la tiene).
+- **Brillo igualado** (`matchLuma`) en todas las fotos del director.
+
+### Rendimiento y memoria en iPhone
+- **Lienzos liberados**: la foto se sube a la GPU al cargarla (`renderer.initTexture`), no en el primer fotograma en que aparece, y su lienzo se libera. Solo se guardan las miniaturas de 256 px. Si se pierde el contexto gráfico, las fotos se vuelven a decodificar (probado).
+- **Texturas de 1280 px en la vista previa del móvil** (antes 2048): unas 2,5 veces menos memoria por foto. La vista previa mide como mucho 960 px de alto.
+- **Exportación en iPhone**: fotos de 2048 px como máximo (antes 4096 si el vídeo era grande: ~90 MB por foto en la GPU). Al terminar, las fotos vuelven al tamaño de la vista previa.
+- **Capas de foto reutilizadas**: antes se creaba una malla por cada cambio de foto; ahora se reutilizan dos. Medido: 16 cambios en 8 s → 2 capas creadas (antes 16).
+- **Resolución dinámica de la vista previa**: si durante ~1,5 s no llega a los FPS del modo, la resolución interna baja un 15 % (hasta el 60 %). Si sobra margen durante ~8 s, vuelve a subir. La exportación no cambia.
+- **Sin `backdrop-filter` en móvil**: menú inferior, barra superior, panel, HUD y ventanas pasan a fondos opacos.
+- Cambiar de calidad con fotos del mismo tamaño ya no las vuelve a decodificar todas.
+
+### Visuales nuevas y corregidas
+- **4 túneles nuevos**, todos de un solo pase de shader (sin trabajo de CPU por fotograma):
+  - **Rejilla synthwave**: líneas neón retro. El perfil Synthwave por fin la usa, como prometía su descripción.
+  - **Aurora boreal**: cortinas de luz fluidas.
+  - **Panal neón**: celdas hexagonales que respiran con los medios.
+  - **Circuito**: pistas y nodos con pulsos que viajan.
+- **2 estilos de partículas nuevos**:
+  - **Lluvia digital**: columnas que caen.
+  - **Ondas al bombo**: anillos de luz que se abren en cada bombo real, con envolvente suave.
+- Se añadieron a los perfiles del director que encajan: Cyberpunk, Synthwave, Psytrance, Trance, Electric Dreams, Cosmic, Apocalypse, Holographic World, Future Rave, Hard Techno, Neon Festival y Techno Underground.
+- Totales: 22 túneles (antes 18) y 10 estilos de partículas (antes 8).
+- Corregidos los dos controles que no hacían nada: «Movimiento de cámara» en los túneles de shader y «Reacción musical» en las partículas.
+
+## 3. Qué se probó
+
+En el navegador integrado (Chromium) emulando un móvil de 375×812:
+- **42/42 pruebas unitarias**. La nueva (`2.9: fotos del director integradas…`) falla con el código de la 2.8.0 y pasa con el nuevo.
+- **Fallo reproducido y corregido**: antes, a 5, 12, 20, 25 y 40 s se veía «BS front/none» (Beat-Sync). Ahora se ven las fotos del director, con Beat-Sync en pausa.
+- **Reparto en 30 semillas** (1778 clips de foto):
+  - Ninguna foto delante a pantalla completa en los drops.
+  - Las fotos horizontales, siempre enmarcadas en forma.
+  - La mezcla aditiva, en el 2,8 % (50 clips).
+- **Capturas**: foto horizontal enmarcada en hexágono, antes cortada por los lados y ahora dentro del cuadro. Las 4 visuales nuevas se ven bien.
+- **Memoria**: tras cargar las fotos, los lienzos quedan en 1×1. Texturas de 853–1280 px en el móvil. Tras perder y recuperar el contexto WebGL, las 6 fotos vuelven.
+- **Exportación en el navegador** (WebCodecs, 540×960, 2 s, 60 fotogramas): correcta (527 KB). Durante y después de exportar ninguna foto desaparece (703 comprobaciones cada 5 ms) y todas vuelven a 853/1280 px.
+- **Exportación de escritorio** (autoprueba de Electron + FFmpeg, aislada de los datos reales): 1080×1920 a 30 FPS, 4 s, 120 fotogramas por el camino NV12 en la GeForce 820M, 5,6 MB, correcta.
+- **Resolución dinámica**: con fotogramas lentos baja a 85 % y luego a 60 % (464 → 394 → 278 px). Con margen vuelve al 100 %.
+- **Coste por visual** (medido en la GPU de este PC con la emulación de móvil, no en un iPhone): de 0,4 a 1,7 ms de CPU por fotograma. Las más caras son los ecualizadores Reactor (1,65 ms) y Vórtice (1,38 ms). Ninguna visual es un cuello de botella; pesa más la resolución y el posprocesado, de lo que se ocupa la resolución dinámica.
+- **Seguridad fotosensible**: salto máximo de luminancia media por fotograma en 6 s de música, frente al límite del proyecto de 12,5/255:
+
+  | Visual | Salto máximo |
+  |---|---|
+  | Rejilla synthwave | 8,6 |
+  | Panal neón | 5,9 |
+  | Aurora boreal | 1,7 |
+  | Circuito | 6,9 |
+  | Lluvia digital | 1,1 |
+  | Ondas al bombo | 5,3 |
+  | Anillos (existente, como referencia) | 6,6 |
+
+- **Consola sin errores.**
+
+## 4. Qué NO se pudo probar
+- **iPhone 15 real (Safari/WebKit)**: el límite de memoria real, los FPS, la temperatura y la exportación AAC. La emulación de Chromium no reproduce los límites de WebKit. Prueba recomendada:
+  1. Abrir la web en el iPhone y cargar 30–40 fotos y una canción.
+  2. Generar vídeo y reproducir 1 minuto.
+  3. Exportar 1080×1920 a 30 FPS.
+- El EXE de Windows instalado sigue siendo la 2.8.0: para tener estos cambios en el PC hay que generar el instalador 2.9.0 (`npm run dist`).
+- Los scripts `qa/*.py` usan la ruta de Chrome de Linux y no se ejecutaron en Windows.
+
+## 5. Mejoras propuestas (siguiente versión)
+1. **Beat-Sync que siga el estilo de cada escena del director** (enmarcado en drops, de fondo en pausas…), en vez de pausarse.
+2. **Punto de interés por foto**: tocar la cara u objeto en Fotos para que el recorte automático la centre (ahora se recorta por el centro).
+3. **Fondo desenfocado** para fotos horizontales a pantalla completa en vídeo vertical, como opción del pase.
+4. **Fundido entre escenas**: cuando dos escenas seguidas tienen fotos, la última foto se desvanece antes de que entre la siguiente y asoma el túnel un instante. Mejor un fundido cruzado.
+5. **Decodificación de fotos en un Worker** (`createImageBitmap` con `resizeWidth`) para importar lotes grandes sin bloquear la interfaz en el iPhone.
+6. **60 FPS en iPhone 15**: el selector de calidad está oculto en móvil y se fuerza «Equilibrado» (30 FPS). Con la resolución dinámica, «Calidad» a 60 FPS sería viable en el A16: conviene medirlo en el aparato. Antes hay que tener en cuenta el modo de bajo consumo de iOS, que limita `requestAnimationFrame` a 30 Hz: la resolución dinámica lo tomaría por lentitud y bajaría la vista previa al 60 %. Hoy no pasa porque el móvil va a 30 FPS.
+7. Portar `qa/*.py` a Windows.
+
+## 6. Publicación
+Los cambios están en `D:\Videos\neonverse-ai-2.0`, sin commit. `app/sw.js` se regeneró (caché `neonverse-<hash>`), así que la app de la pantalla de inicio del iPhone descargará la versión nueva al abrirse con conexión. Para publicarla hay que hacer commit y push a `main`: GitHub Pages la sirve en https://israelserrano337-oss.github.io/neonverse/ en 1–2 minutos.

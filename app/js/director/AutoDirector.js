@@ -57,6 +57,8 @@ export function generate(o) {
   const { bars, sections, beatLen } = musicalGrid(analysis, trim, duration);
   const barLen = beatLen * 4;
   const photos = project.photos || [];
+  const [arW, arH] = project.aspect === 'custom' ? [project.customSize?.w || 1080, project.customSize?.h || 1920] : String(project.aspect || '9:16').split(':').map(Number);
+  const portraitOut = arW / arH < 0.9;
   const prevScenes = project.director?.scenes || [];
   const prevTracks = project.timeline.tracks;
 
@@ -178,13 +180,21 @@ export function generate(o) {
       const count = grid.length;
       // aspecto común a toda la escena (para que el fundido cruzado sea entre fotos iguales)
       const framed = sc.section === 'drop' || sc.section === 'build' ? rng.chance(0.65) : rng.chance(0.25);
-      const blend = framed ? 'front' : rng.weighted([{ value: 'back', weight: 3 }, { value: 'screen', weight: 2 }, { value: 'front', weight: sc.section === 'break' || sc.section === 'intro' ? 2 : 0.5 }]);
+      // Sin marco: de fondo (el 3D brilla encima) casi siempre. La mezcla aditiva lava la foto sobre el neón y a
+      // pantalla completa delante tapa todo el 3D: esta solo en intro y pausas.
+      const calm = sc.section === 'break' || sc.section === 'intro' || sc.section === 'outro';
+      const blend = framed ? 'front' : rng.weighted([{ value: 'back', weight: 3 }, { value: 'screen', weight: 0.4 }, { value: 'front', weight: calm ? 2 : 0 }]);
       const frame = framed ? rng.pick(profile.masks.filter((m) => m !== 'none').concat(['circle'])) : 'none';
+      // Fotos horizontales en vídeo vertical: a pantalla completa solo se vería un tercio. Van en una forma
+      // (círculo, hexágono o rombo), que conserva bastante más de la imagen.
+      const shapes = profile.masks.filter((m) => m === 'circle' || m === 'hexagon' || m === 'diamond');
+      const shapeFrame = frame === 'circle' || frame === 'hexagon' || frame === 'diamond' ? frame : rng.pick(shapes.length ? shapes : ['circle', 'hexagon']);
       for (let j = 0; j < count; j++) {
         const segEnd = j + 1 < count ? grid[j + 1] : sc.end, seg = segEnd - grid[j];
         const ov = j + 1 < count ? (onHits ? Math.min(0.1, seg * 0.3) : Math.min(0.35, Math.max(0.1, seg * 0.3))) : 0;
         const pd = seg;
         const ph = photos[photoCursor % photos.length]; photoCursor++;
+        const wide = portraitOut && ph.w && ph.h && ph.w / ph.h > 1.15;
         // con cambios en cada golpe: solo efectos de movimiento (los de luz cambiarían el brillo en cada golpe)
         const fx = onHits ? rng.pick(['cinezoom', 'parallax', 'zoom3d', 'camera']) : weightedPick(rng, profile.photoFx, recent.photoFx.slice(-2), 0.3);
         recent.photoFx.push(fx);
@@ -193,9 +203,9 @@ export function generate(o) {
           photoId: ph.id, effect: fx, effectAmount: +rng.range(0.4, 0.85).toFixed(3),
           motion: rng.pick(['in', 'out', 'left', 'right', 'orbit', 'drift']), motionAmount: +rng.range(0.3, 0.8).toFixed(3),
           parallax: +rng.range(0.1, 0.6).toFixed(3), depth: +rng.range(0, 0.6).toFixed(3), react: +lerp(0.3, 1.2, C.sensitivity).toFixed(3),
-          hitFx: onHits && j > 0 ? hitPool[j % hitPool.length] : 'none', hitAmount: 0.75, matchLuma: onHits, hitDelay: +lead.toFixed(4),
+          hitFx: onHits && j > 0 ? hitPool[j % hitPool.length] : 'none', hitAmount: 0.75, matchLuma: true, hitDelay: +lead.toFixed(4),
           fadeIn: +(j === 0 ? Math.min(0.9, pd * 0.28) : onHits ? Math.min(0.1, (grid[j] - grid[j - 1]) * 0.3) : Math.min(0.35, Math.max(0.1, (grid[j] - grid[j - 1]) * 0.3))).toFixed(3), fadeOut: +(j + 1 < count ? (blend === 'screen' ? ov : 0) : Math.max(Math.min(0.9, pd * 0.28), Math.min(0.45, pd * 0.5))).toFixed(3), // mezcla aditiva: fundido simétrico (si no, se sumarían)
-          blend, frame,
+          blend: wide && !framed ? 'front' : blend, frame: wide && (!framed || frame === 'rounded' || frame === 'soft' || frame === 'neonframe') ? shapeFrame : frame,
         });
       }
     }

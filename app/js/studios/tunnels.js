@@ -1,4 +1,4 @@
-// Estudio de túneles 3D: 18 tipos. Cada tipo construye sus mallas una vez y las coloca para el instante t (función pura).
+// Estudio de túneles 3D: 22 tipos. Cada tipo construye sus mallas una vez y las coloca para el instante t (función pura).
 import * as THREE from 'three';
 import { neonMaterial, shaderMaterial, instanced, vertexInst, setCommon, COLOR_MODES } from '../engine/materials.js';
 import { hashInt, mod } from '../core/util.js';
@@ -334,6 +334,46 @@ const CYL_PATTERNS = {
     vec3 c = mix(layerColor(vUv.x + uShift, uMode), irid, 0.45);
     float v = (line * scan * smoothstep(0.015, 0.1, vUv.y) + band * 0.35 * smoothstep(0.04, 0.3, vUv.y)) + 0.05;
     gl_FragColor = outC(c * v * (0.8 + 0.6 * uMid), 1.0); }`,
+  // ---- nuevos (2.9): un solo pase de shader, sin trabajo por fotograma en la CPU; brillo que cambia suave (sin destellos)
+  synthgrid: /* glsl */ `void main(){
+    float K = floor(16.0 * uDensity + 0.5); // número entero de columnas: sin costura al dar la vuelta
+    vec2 g = vec2(vUv.x * K, vUv.y * uL * 0.25 * uDensity + uTravel * 0.25);
+    vec2 f = abs(fract(g) - 0.5);
+    float d = 0.5 - max(f.x, f.y);
+    float line = exp(-d * 40.0) + 0.3 * exp(-d * 7.0);
+    float pulse = 0.5 + 0.5 * sin(g.y * 0.5 - uTime * 2.0);
+    vec3 c = layerColor(vUv.y * 1.5 + floor(g.x) * 0.02 + uShift, uMode);
+    gl_FragColor = outC(c * line * (0.7 + 0.3 * pulse) * (0.85 + 0.3 * uBass), 1.0); }`,
+  aurora: /* glsl */ `void main(){
+    float z = vUv.y * uL * 0.05 + uTravel * 0.04;
+    float n = fbm(vec2(vUv.x * 6.0 + sin(z * 0.7 + uTime * 0.2), z * 0.6 - uTime * 0.15));
+    float curtain = pow(0.5 + 0.5 * sin(vUv.x * 18.8496 + n * 6.0 + z), 3.0);
+    float rays = 0.65 + 0.35 * sin(vUv.x * 376.99 + n * 10.0);
+    vec3 c = layerColor(n * 0.6 + z * 0.08 + uShift, uMode);
+    gl_FragColor = outC(c * curtain * rays * (0.35 + 0.65 * n) * (0.8 + 0.35 * uMid) * 1.4, 0.9); }`,
+  honeycomb: /* glsl */ `void main(){
+    float K = floor(18.0 * uDensity + 0.5);
+    vec2 uv = vec2(vUv.x * K, vUv.y * uL * 0.3 * uDensity + uTravel * 0.3);
+    vec2 r = vec2(1.0, 1.7320508), hh = r * 0.5;
+    vec2 a = mod(uv, r) - hh, b = mod(uv - hh, r) - hh;
+    vec2 gv = dot(a, a) < dot(b, b) ? a : b; vec2 id = uv - gv;
+    vec2 q = abs(gv); float e = 0.5 - max(dot(q, vec2(0.5, 0.8660254)), q.x);
+    float edge = exp(-e * 30.0);
+    float cell = hash11(dot(id, vec2(12.9898, 78.233)));
+    float fill = smoothstep(0.55, 1.0, 0.5 + 0.5 * sin(cell * 6.2831 + uTime * 1.2)) * (0.2 + 0.4 * uMid);
+    vec3 c = layerColor(cell * 0.3 + vUv.y + uShift, uMode);
+    gl_FragColor = outC(c * (edge * 1.2 + fill * 0.35), 1.0); }`,
+  circuit: /* glsl */ `void main(){
+    float K = floor(24.0 * uDensity + 0.5);
+    vec2 g = vec2(vUv.x * K, vUv.y * uL * 0.3 * uDensity + uTravel * 0.2);
+    vec2 id = floor(g), f = fract(g);
+    float r = hash11(id.x * 17.0 + id.y * 131.0);
+    float dl = r < 0.5 ? abs(f.y - 0.5) : abs(f.x - 0.5);
+    float trace = (exp(-dl * 22.0) + 0.25 * exp(-dl * 6.0)) * step(0.2, fract(r * 7.0));
+    float node = exp(-length(f - 0.5) * 14.0) * step(0.8, r);
+    float pulse = smoothstep(0.9, 1.0, fract(g.y * 0.08 - uTime * 0.6 + hash11(id.x)));
+    vec3 c = layerColor(id.x * 0.04 + uShift, uMode);
+    gl_FragColor = outC(c * ((trace * 1.1 + node * 1.6) * (0.7 + 0.3 * uTreble) + trace * pulse * 1.0), 1.0); }`,
   waves: /* glsl */ `void main(){
     float v = 0.55 + 0.45 * sin(vUv.y * uL * 0.8 - uTime * 3.0);
     gl_FragColor = outC(layerColor(vUv.y * 2.0 + vUv.x + uShift, uMode) * v, 1.0); }`,
@@ -356,7 +396,8 @@ function cylinderTunnel(kind, { wire = false } = {}) {
       update(t, a, p) {
         const u = mat.uniforms;
         common(mat, p, a, p.depth, t);
-        u.uTravel.value = travelOf(t, a, p, 0); // llenan la pantalla: sin acelerón (solo el pulso de escala) u.uCam.value = p.camera;
+        u.uTravel.value = travelOf(t, a, p, 0); // llenan la pantalla: sin acelerón (solo el pulso de escala)
+        u.uCam.value = p.camera;
         u.uDensity.value = p.density / 28; u.uFreq.value = p.density / 28;
         u.uBass.value = (a.bassSoft ?? a.bass ?? 0) * p.react; u.uMid.value = (a.midSoft ?? a.mid ?? 0) * p.react; u.uTreble.value = (a.trebleSoft ?? a.treble ?? 0) * p.react;
         u.uBeat.value = (a.beat || 0) * p.react; u.uEnergy.value = a.energy || 0;
@@ -431,5 +472,9 @@ export const TUNNELS = [
   { id: 'triangles', label: 'Túnel de triángulos', build: frameTunnel([3], { alt: Math.PI / 3 }), defaults: { thickness: 0.08 } },
   { id: 'lightlines', label: 'Líneas luminosas', build: streakTunnel({ count: 8, len: 6, speedMul: 3, radial: 'free' }), defaults: { density: 26, thickness: 0.025, glow: 1.5, speed: 1.4 } },
   { id: 'portals', label: 'Portales dimensionales', build: portalTunnel, defaults: { density: 20, thickness: 0.06, glow: 1.3, speed: 0.8 } },
+  { id: 'synthgrid', label: 'Rejilla synthwave', build: cylinderTunnel('synthgrid'), defaults: { glow: 1.2, opacity: 0.9 } },
+  { id: 'aurora', label: 'Aurora boreal', build: cylinderTunnel('aurora'), defaults: { glow: 1.1, opacity: 0.85, speed: 0.7 } },
+  { id: 'honeycomb', label: 'Panal neón', build: cylinderTunnel('honeycomb'), defaults: { glow: 1.15 } },
+  { id: 'circuit', label: 'Circuito', build: cylinderTunnel('circuit'), defaults: { glow: 1.3, speed: 0.9 } },
 ];
 export const TUNNEL_BY_ID = Object.fromEntries(TUNNELS.map((x) => [x.id, x]));

@@ -103,7 +103,8 @@ export class Exporter {
     const onHide = () => { if (document.hidden) hiddenWarn = true; };
     document.addEventListener('visibilitychange', onHide);
     try {
-      await app.preloadPhotos(W >= 1440 || H >= 2400 ? 4096 : 2048);
+      // iPhone: 2048 px como máximo (una foto de 4096 px ocupa ~90 MB en la GPU y Safari cierra la pestaña)
+      await app.preloadPhotos((W >= 1440 || H >= 2400) && !isIOS() ? 4096 : 2048);
       const engine = app.engine;
       // Escritorio: NV12 hecho en la GPU (1,5 bytes/píxel) salvo anchos no múltiplos de 4 o si se pide RGBA (comparación).
       const nv12 = !!this.desktop && opt.pixfmt !== 'rgba' && engine.nv12Supported(W, H);
@@ -190,6 +191,8 @@ export class Exporter {
       app.exporting = false;
       app.engine.disposeAll();
       app.resizePreview(true);
+      // móvil: las fotos vuelven al tamaño de la vista previa (libera la memoria de las de exportación)
+      if (app.mobileDevice) app.reloadPhotoTextures().catch(() => {});
       if (wasPlaying) app.player.play();
     }
   }

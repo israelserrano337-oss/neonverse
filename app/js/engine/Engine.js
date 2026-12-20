@@ -27,7 +27,7 @@ export function effectiveParams(track, clip, project) {
     const photo = project?.photos.find((x) => x.id === clip.params?.photoId);
     const out = { ...withDefaults(PHOTO_CLIP_PARAMS, clip.params), ...withDefaults(PHOTO_SETTINGS, photo?.settings || {}), photoId: clip.params?.photoId };
     if (out.blend && out.blend !== 'auto') out.layer = out.blend;
-    if (out.frame && out.frame !== 'none') { out.mask = out.frame; out.scale *= out.frameScale; out.fit = 'cover'; if (out.layer === 'back') out.layer = 'front'; }
+    if (out.frame && out.frame !== 'none') { out.mask = out.frame; out.scale *= out.frameScale; out.fit = 'cover'; out.framed = true; if (out.layer === 'back') out.layer = 'front'; }
     return out;
   }
   const cat = CATALOG[track];
@@ -122,12 +122,15 @@ class Slot {
           if (!item) return;
           key = rebuildKey(clip.type, CATALOG[track].schema, p) + '|' + quality.level;
         }
-        let e = this.pool.get(clip.id);
-        if (e && e.key !== key) { this.scene.remove(e.layer.object); disposeObject(e.layer.object); this.pool.delete(clip.id); e = null; }
+        // Las capas de foto no guardan estado (todo es función de t): se reutilizan por posición en vez de crear
+        // una malla nueva en cada cambio de foto (con cambios en cada golpe eso eran tirones en el iPhone).
+        const pid = track === 'photos' ? 'photo#' + idx : clip.id;
+        let e = this.pool.get(pid);
+        if (e && e.key !== key) { this.scene.remove(e.layer.object); disposeObject(e.layer.object); this.pool.delete(pid); e = null; }
         if (!e) {
           const layer = track === 'photos' ? buildPhotoLayer(p, env) : CATALOG[track].byId[clip.type].build(p, env);
           e = { key, layer, track };
-          this.pool.set(clip.id, e);
+          this.pool.set(pid, e);
           this.scene.add(layer.object);
         }
         e.used = true; e.age = 0;
@@ -254,6 +257,11 @@ export class Engine {
     tex.anisotropy = 1;
     tex.userData.shared = true;
     this.textures.set(id, { texture: tex, aspect: img.w / img.h, luma: img.luma, w: img.w });
+    // Subida a la GPU ahora (no en el primer fotograma en que aparece la foto: evita el tirón) y, si el lienzo
+    // no está en caché, se libera su memoria. Si se pierde el contexto, las fotos se vuelven a decodificar.
+    if (!this.lost) {
+      try { this.renderer.initTexture(tex); if (img.disposable) { img.canvas.width = 1; img.canvas.height = 1; } } catch (e) { console.warn('initTexture', e); }
+    }
   }
   dropPhoto(id) { const t = this.textures.get(id); if (t) { t.texture.dispose(); this.textures.delete(id); } }
 

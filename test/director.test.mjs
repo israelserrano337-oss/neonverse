@@ -111,3 +111,23 @@ test('Control «Ecualizadores 3D»: 0 = ninguno, 1 = en la mayoría de escenas',
   const r = run(21, 'cyberpunk', p);
   assert.ok(r.tracks.equalizers.length >= r.scenes.length * 0.5, `${r.tracks.equalizers.length}/${r.scenes.length}`);
 });
+
+test('2.9: fotos del director integradas con el 3D (vídeo vertical)', () => {
+  const p = project(6);
+  p.photos.forEach((ph, i) => { ph.w = i % 2 ? 3000 : 2000; ph.h = i % 2 ? 2000 : 3000; }); // alternan horizontal y vertical
+  let n = 0;
+  for (let seed = 1; seed <= 25; seed++) {
+    for (const pr of ['cyberpunk', 'synthwave', 'hard-techno', 'cosmic']) {
+      const r = run(seed, pr, p);
+      const sec = Object.fromEntries(r.scenes.map((s) => [s.id, s.section]));
+      for (const c of r.tracks.photos) {
+        n++;
+        const ph = p.photos.find((x) => x.id === c.params.photoId);
+        assert.equal(c.params.matchLuma, true, 'brillo igualado en todas las fotos');
+        if (ph.w > ph.h) assert.ok(['circle', 'hexagon', 'diamond'].includes(c.params.frame), `foto horizontal en vertical: forma, no ${c.params.frame}`);
+        if (c.params.frame === 'none' && c.params.blend === 'front') assert.ok(['break', 'intro', 'outro'].includes(sec[c.sceneId]), `delante a pantalla completa solo en partes tranquilas (${sec[c.sceneId]})`);
+      }
+    }
+  }
+  assert.ok(n > 100, 'se generaron fotos');
+});

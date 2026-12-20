@@ -78,7 +78,9 @@ export class MediaStore {
     bmp.close?.();
     const luma = measureLuma(canvas);
     const out = { canvas, w, h, luma, srcW, srcH };
-    this.images.set(key, out);
+    // Solo se guardan las miniaturas: las imágenes grandes van a la GPU y su lienzo se libera
+    // (Safari en iPhone limita la memoria total de lienzos; con muchas fotos se quedaban en negro o la app se cerraba).
+    if (max <= 256) this.images.set(key, out); else out.disposable = true;
     return out;
   }
   /** Libera texturas de un tamaño distinto (cambio de modo de rendimiento). */

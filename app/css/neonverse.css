@@ -222,6 +222,13 @@ canvas.wave { width: 100%; height: 90px; display: block; background: rgba(0, 0, 
   .cards { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
   #toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
   .modal-card { margin-bottom: env(safe-area-inset-bottom); }
+  /* iPhone: sin desenfoque de fondo. Encima de un lienzo WebGL que se redibuja 30-60 veces por segundo, cada
+     backdrop-filter obliga a recomponer y desenfocar la capa en cada fotograma (coste de GPU y batería). */
+  #nav, #topbar, #panel, #hud span:not(:empty), #modal { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+  #topbar { background: #08051a; }
+  #panel { background: #0a061a; }
+  #hud span:not(:empty) { background: rgba(0, 0, 0, .6); }
+  #modal { background: rgba(2, 1, 8, .86); }
 }
 @media (max-width: 860px) and (orientation: landscape) {
   #stage { height: 52dvh; }

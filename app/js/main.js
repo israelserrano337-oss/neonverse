@@ -11,6 +11,7 @@ import { Engine } from './engine/Engine.js';
 import { evaluate, studioComposition, addClip, removeClip, splitClip, duplicateClip, getClip } from './timeline/model.js';
 import { TimelineView } from './timeline/TimelineView.js';
 import { Exporter } from './export/Exporter.js';
+import { isIOS } from './export/mobile.js';
 import { buildSlideshow } from './timeline/slideshow.js';
 import { setPhotoProvider, has3D } from './timeline/model.js';
 import { buildEvents, clipsAt, stateAt, setModeAt, addNudge, modeAt } from './beatsync/BeatSync.js';
@@ -66,6 +67,7 @@ class App {
     const info = this.engine.info();
     this.gpu = info;
     if (!this.prefs.quality) this.prefs.quality = /intel|hd graphics|uhd|mali|adreno|apple|swiftshader|llvmpipe/i.test(info.renderer) ? 'balanced' : 'quality';
+    this.mobileDevice = isIOS() || /android/i.test(navigator.userAgent);
     if (/iphone|ipad|android/i.test(navigator.userAgent)) this.prefs.quality = this.prefs.quality === 'quality' ? 'balanced' : this.prefs.quality;
     this.timeline = new TimelineView(document.getElementById('tl-canvas'), this);
     setPhotoProvider((project, t) => this.bsClips(project, t));
@@ -111,13 +113,15 @@ class App {
     const q = { ...QUALITY[mode] || QUALITY.balanced };
     if (mode !== 'export') {
       q.particles *= this.prefs.particleMul;
+      // Móvil: la vista previa mide ≤ 960 px de alto; 1280 px de foto basta y ocupa 2,5 veces menos memoria
+      if (this.mobileDevice && mode !== 'performance') q.maxPhoto = Math.min(q.maxPhoto, 1280);
       if (this.prefs.maxPhoto) q.maxPhoto = this.prefs.maxPhoto;
       q.level += `${this.prefs.particleMul}`;
     }
     return q;
   }
   setQuality(mode) {
-    this.prefs.quality = mode; this._safeQ = false; this.savePrefs();
+    this.prefs.quality = mode; this._safeQ = false; this.dynScale = 1; this.savePrefs();
     this.engine.disposeAll(); this.resizePreview(true);
     this.reloadPhotoTextures();
     document.getElementById('quality-select').value = mode;
@@ -145,6 +149,7 @@ class App {
     let rh;
     if (ar > 1) rh = Math.min(Math.round(h * dpr), Math.round(q.previewMax / ar));
     else rh = Math.min(Math.round(h * dpr), q.previewMax);
+    rh = Math.max(2, Math.round(rh * (this.dynScale || 1))); // resolución dinámica (adaptResolution)
     const rw = Math.max(2, Math.round(rh * ar));
     if (force || this.pw !== rw || this.ph !== rh) { this.pw = rw; this.ph = rh; this.engine.setCanvasSize(rw, rh); this.canvas.style.width = '100%'; this.canvas.style.height = '100%'; }
     this.timeline.dirty = true;
@@ -211,7 +216,23 @@ class App {
     try {
       this.engine.render({ t: st, comp, project: this.store.project, audioFor: this.audioFor(st), quality: q, width: this.pw, height: this.ph, target: null });
     } catch (e) { console.error(e); if (!this._renderErr) { this._renderErr = true; toast('Error de render: ' + e.message, true, 6000); } }
+    if (this.player.playing && !document.hidden) this.adaptResolution(dt, cap);
     this.uiTick(t, dt, true);
+  }
+  /**
+   * Resolución dinámica de la vista previa (no afecta a la exportación): si durante ~1,5 s no se llega a los FPS
+   * del modo, la resolución interna baja un 15 % (hasta el 60 %); si sobra margen durante ~8 s, vuelve a subir.
+   */
+  adaptResolution(dt, cap) {
+    if (dt > 250) return; // pausa del navegador o pestaña recién vuelta: no es una medida válida
+    const target = 1000 / cap, s = this.dynScale || 1;
+    this._dtEma = this._dtEma ? this._dtEma * 0.9 + dt * 0.1 : dt;
+    this._slowN = this._dtEma > target * 1.3 ? (this._slowN || 0) + 1 : 0;
+    this._fastN = this._dtEma < target * 1.1 && s < 1 ? (this._fastN || 0) + 1 : 0;
+    let ns = s;
+    if (this._slowN > cap * 1.5 && s > 0.6) ns = Math.max(0.6, s * 0.85);
+    else if (this._fastN > cap * 8) ns = Math.min(1, s / 0.85);
+    if (ns !== s) { this.dynScale = ns; this._slowN = this._fastN = 0; this._dtEma = target; this.resizePreview(); }
   }
   requestRender() { this._forceRender = true; }
 
@@ -420,7 +441,9 @@ class App {
   }
   async reloadPhotoTextures(max) {
     const m = max || this.qualityFor().maxPhoto;
-    for (const ph of this.store.project.photos) { this.engine.dropPhoto(ph.id); await this.ensurePhoto(ph, m); }
+    // Mismo tamaño que ya hay en la GPU: solo se cargan las que faltan. Otro tamaño: ensurePhoto sustituye cada
+    // textura cuando la nueva ya está lista (setPhotoImage libera la anterior), sin dejar la foto en blanco entretanto.
+    for (const ph of this.store.project.photos) await this.ensurePhoto(ph, m);
     this._photoMax = m;
     this.media.trimImages(m);
     this.requestRender();
@@ -576,12 +599,17 @@ class App {
     const s = seed ?? p.director.seed;
     const t0 = performance.now();
     const r = generate({ project: p, analysis: this.analysis, duration: this.store.duration, profileId: p.director.profile, controls: p.director.controls, seed: s, keepFrozen, onlySceneId, regenNonce: (Date.now() & 0xffff) | 1 });
+    // Con Beat-Sync encendido, su pase a pantalla completa sustituye a la pista de fotos y taparía las fotos del
+    // director (enmarcadas en los drops, de fondo, por escena). El director manda: Beat-Sync se pausa.
+    const pauseBS = !!(p.beatSync?.enabled && p.photos.length && r.tracks.photos.length);
     this.store.commit(label, (pp) => {
       for (const t of TRACKS) pp.timeline.tracks[t] = r.tracks[t];
       pp.director.scenes = r.scenes;
       pp.director.seed = s;
       pp.seed = s;
+      if (pauseBS) pp.beatSync.enabled = false;
     }, 'director');
+    if (pauseBS) toast('Beat-Sync en pausa: ahora mandan las fotos del Auto Director. Puedes volver a activarlo en Fotos.', false, 5000);
     this.engine.slots.forEach((sl) => sl.clear());
     for (const ph of p.photos) this.ensurePhoto(ph).catch(() => {});
     console.log(`[director] ${(performance.now() - t0).toFixed(0)} ms`, r.summary);

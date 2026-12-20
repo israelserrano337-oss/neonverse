@@ -163,3 +163,26 @@ test('2.9.1: cambios de foto sin escalones de brillo (vídeo del iPhone)', () =>
   }
   assert.ok(pares > 50, `pares con fundido cruzado: ${pares}`);
 });
+
+test('2.9.2: sin huecos largos sin fotos ni escenas casi vacías (vídeo del iPhone, 45 s)', () => {
+  const p = project(6);
+  let n = 0;
+  for (let seed = 1; seed <= 25; seed++) {
+    for (const pr of ['cyberpunk', 'synthwave', 'hard-techno', 'cosmic', 'trance']) {
+      const r = run(seed, pr, p);
+      const ph = [...r.tracks.photos].sort((a, b) => a.start - b.start);
+      assert.ok(ph.length, 'hay fotos');
+      let end = 0;
+      for (const c of ph) { assert.ok(c.start - end <= 8.05, `${pr}/${seed}: ${(c.start - end).toFixed(1)} s sin fotos desde ${end.toFixed(1)}`); end = Math.max(end, c.start + c.dur); }
+      for (const sc of r.scenes) {
+        const has = (tr) => r.tracks[tr].some((c) => c.sceneId === sc.id);
+        const tun = r.tracks.tunnels.filter((c) => c.sceneId === sc.id);
+        if (tun.length === 1 && ['lightlines', 'laser', 'particles'].includes(tun[0].type)) assert.ok(['equalizers', 'meshes', 'particles', 'photos'].some(has), `${pr}/${seed}: escena solo con ${tun[0].type}`);
+        if (has('equalizers')) for (const c of r.tracks.photos) if (c.sceneId === sc.id && c.params.frame === 'none') assert.notEqual(c.params.blend, 'front', 'foto a pantalla completa delante del ecualizador');
+        n++;
+      }
+    }
+  }
+  assert.ok(n > 200);
+});
+

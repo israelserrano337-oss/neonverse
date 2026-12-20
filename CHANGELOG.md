@@ -1,5 +1,11 @@
 # Cambios
 
+## 2.9.2 — 20-12-2026
+Tras revisar el MP4 original exportado en el iPhone (1080×1920, 60 FPS, 45 s):
+- **Corregido: el ecualizador tapaba la cara.** Las fotos «Delante del 3D» se dibujaban debajo del ecualizador y de las mallas. Ahora quedan encima, y el ecualizador asoma alrededor del marco. Las partículas siguen encima, como destellos.
+- **Sin tramos vacíos:** con fotos en el proyecto, el Auto Director no deja más de 8 s seguidos sin ninguna (en el vídeo hubo 15 s solo con líneas de luz sobre negro). Si una escena se queda solo con un túnel disperso (líneas, láser, partículas), se le añade una capa de partículas.
+- Con ecualizador, el director no pone fotos a pantalla completa delante (lo taparían entero).
+
 ## 2.9.1 — 20-12-2026
 Ajustes tras revisar un vídeo real exportado en el iPhone (60 s, 60 FPS):
 - **Cambios de foto sin destellos.** Cuando la foto nueva no tapa toda la pantalla (con marco, mezcla aditiva u otra capa), la anterior se apaga en la misma ventana en que entra la nueva. Antes seguía al 100 % hasta su último fotograma y desaparecía de golpe, o las dos coincidían casi al 90 % y la imagen se aclaraba.

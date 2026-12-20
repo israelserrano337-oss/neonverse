@@ -161,7 +161,10 @@ export function generate(o) {
       push('particles', pType, sc.start, len, { density: +lerp(0.4, 1.6, C.particles).toFixed(3), speed: +(profile.speed * lerp(0.6, 1.3, e)).toFixed(3), react: tParams.react, glow: +(1.1 * profile.glow).toFixed(3), colorShift: +rng.next().toFixed(3) });
     }
     // Fotografías: reparto equitativo; en drops, enmarcadas en el túnel; en pausas, a pantalla completa
-    if (photos.length && rng.chance(lerp(0.15, 1, C.photoAmount) * (sc.section === 'drop' ? 0.85 : 1))) {
+    // Con fotos en el proyecto, nunca más de ~8 s seguidos sin ninguna (en el vídeo del iPhone hubo 15 s solo con un túnel)
+    const lastPhotoEnd = out.photos.reduce((m, c) => Math.max(m, c.start + c.dur), 0);
+    const photoGap = sc.end - lastPhotoEnd;
+    if (photos.length && (rng.chance(lerp(0.15, 1, C.photoAmount) * (sc.section === 'drop' ? 0.85 : 1)) || (C.photoAmount > 0.05 && photoGap > 8))) {
       const beatsBase = sc.section === 'drop' ? 4 : 8;
       // golpes por foto (potencia de 2): más fotos y más rápido con «cantidad de fotografías» y «velocidad de escenas»
       const beatsPer = [1, 2, 4, 8, 16].reduce((a, b) => (Math.abs(b - beatsBase * lerp(1.6, 0.4, (C.sceneSpeed + C.photoAmount) / 2)) < Math.abs(a - beatsBase * lerp(1.6, 0.4, (C.sceneSpeed + C.photoAmount) / 2)) ? b : a), 4);
@@ -183,7 +186,8 @@ export function generate(o) {
       // Sin marco: de fondo (el 3D brilla encima) casi siempre. La mezcla aditiva lava la foto sobre el neón y a
       // pantalla completa delante tapa todo el 3D: esta solo en intro y pausas.
       const calm = sc.section === 'break' || sc.section === 'intro' || sc.section === 'outro';
-      const blend = framed ? 'front' : rng.weighted([{ value: 'back', weight: 3 }, { value: 'screen', weight: 0.4 }, { value: 'front', weight: calm ? 2 : 0 }]);
+      // a pantalla completa delante taparía el ecualizador entero: con ecualizador, nunca
+      const blend = framed ? 'front' : rng.weighted([{ value: 'back', weight: 3 }, { value: 'screen', weight: 0.4 }, { value: 'front', weight: calm && !hasEq ? 2 : 0 }]);
       const frame = framed ? rng.pick(profile.masks.filter((m) => m !== 'none').concat(['circle'])) : 'none';
       // Fotos horizontales en vídeo vertical: a pantalla completa solo se vería un tercio. Van en una forma
       // (círculo, hexágono o rombo), que conserva bastante más de la imagen.
@@ -211,6 +215,12 @@ export function generate(o) {
           blend: wide && !framed ? 'front' : blend, frame: wide && (!framed || frame === 'rounded' || frame === 'soft' || frame === 'neonframe') ? shapeFrame : frame,
         });
       }
+    }
+    // Túnel disperso (líneas, láser, partículas) sin nada más: la pantalla queda casi negra. Se añade una capa de partículas.
+    const alone = !['equalizers', 'meshes', 'particles', 'photos'].some((tr) => out[tr].some((c) => c.sceneId === sceneId)) && out.tunnels.filter((c) => c.sceneId === sceneId).length < 2;
+    if (alone && ['lightlines', 'laser', 'particles'].includes(tType)) {
+      const pType = weightedPick(rng, profile.particles, recent.particles.slice(-1)); recent.particles.push(pType);
+      push('particles', pType, sc.start, len, { density: +lerp(0.8, 1.6, C.particles).toFixed(3), speed: +(profile.speed * lerp(0.6, 1.3, e)).toFixed(3), react: tParams.react, glow: +(1.1 * profile.glow).toFixed(3), colorShift: +rng.next().toFixed(3) });
     }
     // Ecualizador con fotos en la misma escena: menos resplandor, para que no se coma la foto
     if (hasEq && out.photos.some((c) => c.sceneId === sceneId)) for (const c of out.equalizers) if (c.sceneId === sceneId) { c.params.glow = +(c.params.glow * 0.72).toFixed(3); c.params.core = 0.55; } // el halo del núcleo es lo que formaba la banda blanca

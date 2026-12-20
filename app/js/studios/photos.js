@@ -326,7 +326,9 @@ export function buildPhotoLayer(p, env) {
       } else if (points) points.visible = false;
       u.uOpacity.value = opacity;
       mat.blending = layer === 'screen' ? THREE.AdditiveBlending : THREE.NormalBlending;
-      group.renderOrder = (layer === 'back' ? -10 : 10) + (env.order || 0) * 0.01;
+      // «Delante del 3D» por encima de mallas (10…) y ecualizadores (15…); las partículas (20…) siguen encima como destellos.
+      // Antes era 10: el ecualizador se dibujaba sobre la cara.
+      group.renderOrder = (layer === 'back' ? -10 : 18) + (env.order || 0) * 0.01;
       plane.renderOrder = group.renderOrder; if (points) points.renderOrder = group.renderOrder + 1;
     },
   };

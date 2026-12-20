@@ -132,3 +132,30 @@ Con fotos reales, de brillo menos extremo, se espera que haya menos, pero no se 
 **No probado:**
 - La igualación de brillo, ahora completa (factor 0,4–2,5), solo se ha comprobado con retratos sintéticos, no con fotos reales. Una foto clara bajo un ecualizador puede quedar en torno a 0,25 de su brillo original.
 - Una exportación nueva en el iPhone 15. Para juzgar la nitidez, conviene pasar el MP4 original por AirDrop, Archivos o un cable, no por WhatsApp.
+
+## Anexo 2.9.2: revisión del MP4 original del iPhone
+
+Archivo original: 1080×1920, H.264 High, 17,4 Mbit/s, 60 FPS, 45 s, AAC 48 kHz, creado a las 13:19, 4 minutos después de subir la 2.9.1. Probablemente se hizo ya con la 2.9.1; no es seguro, por la caché del iPhone.
+
+**Lo que se midió:**
+- **Brillo:** 2 saltos entre fotogramas por encima de 12,5 en 45 s, con un máximo de 16,6. En el vídeo de 60 s por WhatsApp había 4. No hay fotogramas congelados.
+- **Sonido:** pico a 0,0 dB y RMS de −10,7 dB. El pico está en el límite: puede venir de la canción.
+- **Fotos enmarcadas:** nítidas y bien integradas, sin caras quemadas.
+- **De 9 a 17 s:** las barras blancas del ecualizador cruzaban la cara. La causa no era el halo, sino el orden de dibujado: las fotos con «front» tenían orden 10 y el ecualizador 15.
+- **De 18 a 33 s:** 15 s solo con el túnel «Líneas luminosas» sobre negro, con una luma media de 17 y tramos de negro de hasta 1,95 s.
+
+**Medido en el navegador** (perfiles cyberpunk, synthwave y trance; semillas 3, 7 y 19; 60 s muestreados a 10 FPS):
+
+| | 2.9.1 | 2.9.2 |
+|---|---|---|
+| Tramo más largo sin fotos | 15,2 s | 7,5 s |
+| Fotogramas casi negros (luma < 25), peor caso | 37 % | 13 % |
+| Tiempo sin fotos, peor caso | 63 % | 25 % |
+
+La prueba `2.9.2` del director comprueba 125 combinaciones: huecos de 8 s como máximo, ninguna escena solo con un túnel disperso y ninguna foto a pantalla completa delante de un ecualizador. Falla con la 2.9.1.
+
+**Sigue pendiente:**
+- saltos con fotos en los cambios de escena;
+- validar el brillo con fotos reales;
+- una exportación nueva en el iPhone.
+

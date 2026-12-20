@@ -187,3 +187,26 @@ test('2.9.2: sin huecos largos sin fotos ni escenas casi vacías (vídeo del iPh
   assert.ok(n > 200);
 });
 
+
+test('2.9.4: en un redoble, los cambios de foto siguen el pulso (vídeo del iPhone, últimos 10 s)', () => {
+  // 128 BPM: bombo en cada tiempo 0-30 s; de 30 a 50 s, redoble con golpes cada 0,375 tiempos (no encajan en la rejilla)
+  const sr = 22050, secs = 50, bpm = 128, beat = 60 / bpm, x = new Float32Array(secs * sr);
+  const hit = (t0, amp) => { for (let i = 0; i < sr * 0.15; i++) { const k = Math.round(t0 * sr) + i; if (k >= x.length) break; const bt = i / sr; x[k] += amp * Math.exp(-bt * 18) * Math.sin(2 * Math.PI * (50 + 120 * Math.exp(-bt * 30)) * bt); } };
+  for (let t = 0; t < 30; t += beat) hit(t, 0.8);
+  for (let t = 30; t < secs; t += beat * 0.375) hit(t, 0.8);
+  for (let i = 0; i < x.length; i++) x[i] += 0.15 * Math.sin(2 * Math.PI * 55 * i / sr);
+  const a = new Analysis(analyze(x, sr));
+  const p = project(6); p.audio = { mediaId: 'x', name: 'x.wav', duration: secs, trimStart: 0, trimEnd: secs };
+  p.director.controls.photoAmount = 0.9;
+  let cambios = 0, enRedoble = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const r = generate({ project: p, analysis: a, duration: secs, profileId: 'hard-techno', controls: p.director.controls, seed });
+    for (const c of r.tracks.photos) {
+      if (!(c.params.hitDelay > 0)) continue;
+      const t = c.start + c.params.hitDelay, k = Math.round(a.beatPos(t));
+      cambios++; if (t > 30) enRedoble++;
+      assert.ok(Math.abs(a.beatTime(k) - t) < 0.085, `cambio a destiempo en ${t.toFixed(2)} s (tiempo más cercano ${a.beatTime(k).toFixed(2)} s)`);
+    }
+  }
+  assert.ok(cambios > 20 && enRedoble > 5, `cambios al golpe: ${cambios}, en el redoble: ${enRedoble}`);
+});

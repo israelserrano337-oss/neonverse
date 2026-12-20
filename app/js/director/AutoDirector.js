@@ -88,7 +88,25 @@ export function generate(o) {
   const recent = { tunnels: [], meshes: [], particles: [], photoFx: [], transitions: [], equalizers: [] };
   let photoCursor = Math.floor(rngRoot.next() * Math.max(1, photos.length));
   // golpes de batería reales (una vez por generación), en tiempo de línea de tiempo
-  const drumHitsTL = analysis.drumHits && !analysis.synthetic ? analysis.drumHits({ mode: 'hits', minGap: Math.max(0.3, beatLen * 0.9) }).map((h) => h.t - trim).filter((t) => t > 0 && t < duration) : [];
+  // Todos los golpes (separación corta) en tiempo de audio. El cambio «en cada golpe» se ancla a la rejilla de tiempos:
+  // solo en un tiempo donde suena un golpe, y en el instante exacto de ese golpe. Antes se tomaban golpes con
+  // separación mínima de ~0,42 s y el primero que llegaba: en un redoble (golpes cada 0,17 s) los cambios caían
+  // a destiempo y dejaban huecos (vídeo del iPhone, últimos 10 s).
+  const hitsAudio = analysis.drumHits && !analysis.synthetic ? analysis.drumHits({ mode: 'hits', minGap: 0.1 }).map((h) => h.t) : [];
+  const onBeatHits = (s0, s1) => {
+    const out = [], tol = Math.min(0.08, beatLen * 0.2);
+    if (!hitsAudio.length || !analysis.beatPos) return out;
+    let j = 0;
+    for (let k = Math.ceil(analysis.beatPos(s0 + trim) - 1e-6); ; k++) {
+      const bt = analysis.beatTime(k), tl = bt - trim;
+      if (tl >= s1 || !Number.isFinite(bt)) break;
+      if (tl <= s0) continue;
+      while (j < hitsAudio.length && hitsAudio[j] < bt - tol) j++;
+      let best = null; for (let q = j; q < hitsAudio.length && hitsAudio[q] <= bt + tol; q++) if (best === null || Math.abs(hitsAudio[q] - bt) < Math.abs(best - bt)) best = hitsAudio[q];
+      if (best !== null && (!out.length || best - trim - out[out.length - 1] > beatLen * 0.5)) out.push(best - trim);
+    }
+    return out;
+  };
   const sceneSeeds = scenes.map((_, i) => hashInt(seed ^ hashInt(i * 2654435761)));
 
   scenes.forEach((sc, i) => {
@@ -171,8 +189,8 @@ export function generate(o) {
       let grid = [];
       // En drops y subidas con bastantes fotos: la foto cambia en cada golpe de batería (con impacto)
       let onHits = false;
-      if ((sc.section === 'drop' || sc.section === 'build') && C.photoAmount >= 0.45 && drumHitsTL.length) {
-        const hs = drumHitsTL.filter((t) => t > sc.start + 0.15 && t < sc.end - 0.15);
+      if ((sc.section === 'drop' || sc.section === 'build') && C.photoAmount >= 0.45 && hitsAudio.length) {
+        const hs = onBeatHits(sc.start + 0.15, sc.end - 0.15);
         if (hs.length >= 2) { grid = [sc.start, ...hs]; onHits = true; }
       }
       if (!onHits) {

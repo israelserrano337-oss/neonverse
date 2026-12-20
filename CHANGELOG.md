@@ -1,5 +1,8 @@
 # Cambios
 
+## 2.9.4 — 20-12-2026
+- **Corregido: el vídeo perdía el ritmo en los redobles.** Al cambiar la foto «en cada golpe», el Auto Director tomaba los golpes con una separación mínima de ~0,42 s y se quedaba con el primero que llegaba. Cuando la canción hace un redoble (golpes cada 0,17 s), los cambios caían a destiempo, cada 0,25–0,3 s, y dejaban huecos. Ahora el cambio solo cae en un tiempo de la canción donde suena un golpe, y justo en ese golpe.
+
 ## 2.9.3 — 20-12-2026
 Tras revisar el segundo MP4 del iPhone (60 s): sin tramos vacíos ni pantalla negra, fotos enmarcadas limpias. Quedaba una escena (31–37 s) con una foto a pantalla completa y un ecualizador encima: sus barras pasaban por la cara y subían el brillo de toda la imagen en cada bombo.
 - **Con ecualizador, las fotos del Auto Director van siempre enmarcadas y delante**: la cara queda limpia y el ecualizador asoma alrededor del marco.

@@ -186,3 +186,22 @@ En una muestra de 4 combinaciones, 43 de los 44 saltos que quedan coinciden con 
 - validación con fotos reales;
 - otra exportación en el iPhone.
 
+## Anexo 2.9.4: el ritmo en los últimos 10 s (MP4 de 45 s)
+
+El usuario notó que el vídeo de 45 s (creado a las 13:19, de la época de la 2.9.1) perdía el ritmo en los últimos 10 s, y que no era un fallo de exportación. Se comparó cada golpe del audio (flujo de energía por bandas) con los cambios de imagen (diferencia entre fotogramas):
+
+| | 5–15 s | 35–45 s |
+|---|---|---|
+| Periodo dominante del audio | 0,483 s (124 BPM) | 0,467 s (128,6 BPM) |
+| Periodo dominante de la imagen | 0,467 s (128,6 BPM) | 0,250 s (240 BPM) |
+
+Al principio, la imagen sigue el pulso. Al final, la canción hace un redoble: los golpes graves llegan cada 0,17–0,2 s, de 41,1 a 44,6 s. Los cambios de foto quedan cada 0,25–0,3 s (de 39,4 a 41,7 s), sin encajar ni en el pulso ni en el redoble, y después no hay ninguno hasta los 43,1 s.
+
+**Causa:** el modo «en cada golpe» tomaba golpes con una separación mínima de max(0,3 s, 0,9 tiempos) y se quedaba con el primero que llegaba. En un redoble acababa eligiendo golpes a destiempo.
+
+**Cambio:** el cambio de foto se ancla a la rejilla de tiempos. Solo cae en un tiempo donde haya un golpe a ±0,08 s, y en el instante exacto de ese golpe.
+
+**Prueba `2.9.4`:** pista sintética a 128 BPM con 30 s de bombo normal y 20 s de redoble cada 0,375 tiempos. Comprueba 12 semillas: todos los cambios «al golpe» caen a menos de 0,085 s de un tiempo. Con la 2.9.3 falla: un cambio cae en 30,69 s, con el tiempo en 30,47 s.
+
+**No cambiado:** el «Pase al ritmo» de Fotos y Beat-Sync siguen eligiendo los golpes como antes; en un redoble pueden ir igual a destiempo.
+

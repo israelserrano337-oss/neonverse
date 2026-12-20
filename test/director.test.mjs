@@ -210,3 +210,16 @@ test('2.9.4: en un redoble, los cambios de foto siguen el pulso (vídeo del iPho
   }
   assert.ok(cambios > 20 && enRedoble > 5, `cambios al golpe: ${cambios}, en el redoble: ${enRedoble}`);
 });
+
+test('2.9.5: túneles más tenues sobre una foto a pantalla completa de fondo', () => {
+  const p = project(6); let n = 0;
+  for (let seed = 1; seed <= 25; seed++) for (const pr of ['cyberpunk', 'synthwave', 'cosmic', 'trance']) {
+    const r = run(seed, pr, p);
+    for (const sc of r.scenes) {
+      if (!r.tracks.photos.some((c) => c.sceneId === sc.id && c.params.blend === 'back' && c.params.frame === 'none')) continue;
+      for (const c of r.tracks.tunnels) if (c.sceneId === sc.id) { n++; assert.ok(c.params.opacity <= 0.64, `${pr}/${seed}: túnel al ${c.params.opacity} sobre la cara`); }
+    }
+  }
+  assert.ok(n > 20, `escenas comprobadas: ${n}`);
+});
+

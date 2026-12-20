@@ -205,3 +205,26 @@ Al principio, la imagen sigue el pulso. Al final, la canción hace un redoble: l
 
 **No cambiado:** el «Pase al ritmo» de Fotos y Beat-Sync siguen eligiendo los golpes como antes; en un redoble pueden ir igual a destiempo.
 
+## Anexo 2.9.5: tercer MP4 del iPhone (60 s, creado con la 2.9.4)
+
+Creado a las 15:39, una hora después de publicar la 2.9.4. Es un montaje regenerado y el mejor hasta ahora:
+- caras limpias a pantalla completa, sin túneles pintando encima;
+- fotos enmarcadas en hexágono, círculo y panal;
+- 12 % de fotogramas casi negros (intro y una escena solo con anillos);
+- 9 saltos de brillo por encima de 12,5.
+
+**Ritmo.** La app detecta 165 BPM en esta canción (unos 164 reales), con la rejilla estable los 60 s. Esto se comprobó pasando el audio del vídeo por `analysis-core.js`. Los cortes fuertes que caen en tiempo aparecen unos 35 ms antes del golpe, por el fundido que empieza 0,1 s antes, como está previsto. Entre 30 y 45 s, muchos «cortes» son el túnel de anillos pasando (no hay fotos en ese tramo): van a la velocidad del túnel, no al golpe.
+
+**Corrección de un dato anterior.** El «periodo de imagen de 0,25 s» que salía en las medidas de los vídeos de 45 y 60 s era un error de medida: la búsqueda del periodo empezaba justo en 0,25 s y devolvía ese límite cuando no había ningún periodo claro. Con la canción de demostración (128 BPM), la imagen está correlacionada con el pulso (0,63) y no a 4 Hz (−0,03), con o sin mallas.
+
+**Cambio.** En una escena con foto a pantalla completa de fondo, los túneles van con opacidad ×0,7 y brillo ×0,85.
+
+**Medido en el navegador** (cyberpunk, synthwave y trance; semillas 3, 7, 19 y 29; 1731 fotogramas con foto de fondo a pantalla completa):
+
+| | 2.9.4 | 2.9.5 |
+|---|---|---|
+| Luz que suma el 3D sobre la zona de la cara | 38,1 | 32,0 |
+| Luma media | 107,2 | 102,8 |
+
+La diferencia a la vista es sutil: las líneas siguen ahí, algo más suaves.
+

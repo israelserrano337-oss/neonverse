@@ -1,5 +1,8 @@
 # Cambios
 
+## 2.9.5 — 20-12-2026
+- **Túneles más tenues sobre una foto a pantalla completa de fondo** (opacidad ×0,7 y brillo ×0,85). Sus líneas, sumadas encima, cruzaban la cara; en un vídeo del iPhone, el final quedaba cargado y era donde más saltaba el brillo.
+
 ## 2.9.4 — 20-12-2026
 - **Corregido: el vídeo perdía el ritmo en los redobles.** Al cambiar la foto «en cada golpe», el Auto Director tomaba los golpes con una separación mínima de ~0,42 s y se quedaba con el primero que llegaba. Cuando la canción hace un redoble (golpes cada 0,17 s), los cambios caían a destiempo, cada 0,25–0,3 s, y dejaban huecos. Ahora el cambio solo cae en un tiempo de la canción donde suena un golpe, y justo en ese golpe.
 

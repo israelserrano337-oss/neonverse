@@ -237,6 +237,11 @@ export function generate(o) {
         });
       }
     }
+    // Foto a pantalla completa de fondo: los túneles se dibujan encima (mezcla aditiva) y sus líneas cruzaban la cara.
+    // Más tenues y menos brillo, como con el ecualizador (vídeo del iPhone, 48-60 s).
+    if (out.photos.some((c) => c.sceneId === sceneId && c.params.blend === 'back' && (!c.params.frame || c.params.frame === 'none'))) {
+      for (const c of out.tunnels) if (c.sceneId === sceneId) { c.params.opacity = +((c.params.opacity ?? 0.9) * 0.7).toFixed(3); c.params.glow = +((c.params.glow ?? 1.2) * 0.85).toFixed(3); }
+    }
     // Túnel disperso (líneas, láser, partículas) sin nada más: la pantalla queda casi negra. Se añade una capa de partículas.
     const alone = !['equalizers', 'meshes', 'particles', 'photos'].some((tr) => out[tr].some((c) => c.sceneId === sceneId)) && out.tunnels.filter((c) => c.sceneId === sceneId).length < 2;
     if (alone && ['lightlines', 'laser', 'particles'].includes(tType)) {

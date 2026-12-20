@@ -1,5 +1,9 @@
 # Cambios
 
+## 2.9.3 — 20-12-2026
+Tras revisar el segundo MP4 del iPhone (60 s): sin tramos vacíos ni pantalla negra, fotos enmarcadas limpias. Quedaba una escena (31–37 s) con una foto a pantalla completa y un ecualizador encima: sus barras pasaban por la cara y subían el brillo de toda la imagen en cada bombo.
+- **Con ecualizador, las fotos del Auto Director van siempre enmarcadas y delante**: la cara queda limpia y el ecualizador asoma alrededor del marco.
+
 ## 2.9.2 — 20-12-2026
 Tras revisar el MP4 original exportado en el iPhone (1080×1920, 60 FPS, 45 s):
 - **Corregido: el ecualizador tapaba la cara.** Las fotos «Delante del 3D» se dibujaban debajo del ecualizador y de las mallas. Ahora quedan encima, y el ecualizador asoma alrededor del marco. Las partículas siguen encima, como destellos.

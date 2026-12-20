@@ -159,3 +159,30 @@ La prueba `2.9.2` del director comprueba 125 combinaciones: huecos de 8 s como m
 - validar el brillo con fotos reales;
 - una exportación nueva en el iPhone.
 
+## Anexo 2.9.3: segundo MP4 del iPhone (60 s)
+
+Archivo: 1080×1920, 60 FPS, 18,6 Mbit/s, creado a las 13:55, 7 minutos después de subir la 2.9.2. Sonido: pico −0,7 dB, RMS −17,5 dB (ya no llega a 0 dB).
+
+**Lo que se midió:**
+- 0 % de fotogramas casi negros (luma < 25). En el vídeo de 45 s eran 15 s.
+- Ningún fotograma negro ni congelado.
+- 11 saltos de brillo por encima de 12,5, todos entre los 31,7 y los 36,6 s, con un máximo de 29,3. En ese tramo, una foto a pantalla completa va de fondo y un ecualizador grande pinta encima sus barras rosas. El brillo sube en un fotograma con cada bombo y cae en unos 0,3 s. También hay algún cambio de foto en un solo fotograma: no sé si venía de una versión anterior en caché, porque con la 2.9.2 el fundido al golpe dura 0,15 s.
+
+**Cambio:** en una escena con ecualizador, todas las fotos del director van enmarcadas y delante.
+
+**Medido en el navegador** (escenas con ecualizador y fotos; perfiles cyberpunk, hard-techno y trance; semillas 3, 7, 19 y 29; 11 806 fotogramas a 30 FPS; retratos sintéticos extremos):
+
+| | 2.9.2 | 2.9.3 |
+|---|---|---|
+| Fotogramas por encima de 12,5 | 172 | 152 |
+| Luma media (cuánto se quema) | 77,3 | 53,6 |
+| Salto máximo | 32,3 | 32,3 |
+
+En una muestra de 4 combinaciones, 43 de los 44 saltos que quedan coinciden con un cambio de foto al golpe (fotos de brillo opuesto) y ninguno con el ecualizador. Con el ecualizador solo, sin fotos, son 8.
+
+**Pendiente:**
+- cambios al golpe entre fotos de brillo muy distinto;
+- fotos en los cambios de escena;
+- validación con fotos reales;
+- otra exportación en el iPhone.
+

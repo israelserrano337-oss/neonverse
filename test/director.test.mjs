@@ -178,7 +178,8 @@ test('2.9.2: sin huecos largos sin fotos ni escenas casi vacías (vídeo del iPh
         const has = (tr) => r.tracks[tr].some((c) => c.sceneId === sc.id);
         const tun = r.tracks.tunnels.filter((c) => c.sceneId === sc.id);
         if (tun.length === 1 && ['lightlines', 'laser', 'particles'].includes(tun[0].type)) assert.ok(['equalizers', 'meshes', 'particles', 'photos'].some(has), `${pr}/${seed}: escena solo con ${tun[0].type}`);
-        if (has('equalizers')) for (const c of r.tracks.photos) if (c.sceneId === sc.id && c.params.frame === 'none') assert.notEqual(c.params.blend, 'front', 'foto a pantalla completa delante del ecualizador');
+        // 2.9.3: con ecualizador, todas las fotos enmarcadas y delante
+        if (has('equalizers')) for (const c of r.tracks.photos) if (c.sceneId === sc.id) { assert.notEqual(c.params.frame, 'none', `${pr}/${seed}: foto sin marco bajo un ecualizador`); assert.equal(c.params.blend, 'front'); }
         n++;
       }
     }

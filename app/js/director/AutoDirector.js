@@ -182,7 +182,10 @@ export function generate(o) {
       const hitPool = profile.photoFx.glitch || profile.photoFx.rgbsplit ? ['punch', 'rgb', 'glitch', 'punch', 'shake'] : ['punch', 'punch', 'shake', 'rgb'];
       const count = grid.length;
       // aspecto común a toda la escena (para que el fundido cruzado sea entre fotos iguales)
-      const framed = sc.section === 'drop' || sc.section === 'build' ? rng.chance(0.65) : rng.chance(0.25);
+      const framedRoll = sc.section === 'drop' || sc.section === 'build' ? rng.chance(0.65) : rng.chance(0.25);
+      // Con ecualizador, la foto siempre enmarcada (y delante): a pantalla completa, sus barras pasaban por la cara
+      // y subían el brillo de toda la imagen en cada bombo (vídeo del iPhone, 31-37 s)
+      const framed = hasEq || framedRoll;
       // Sin marco: de fondo (el 3D brilla encima) casi siempre. La mezcla aditiva lava la foto sobre el neón y a
       // pantalla completa delante tapa todo el 3D: esta solo en intro y pausas.
       const calm = sc.section === 'break' || sc.section === 'intro' || sc.section === 'outro';

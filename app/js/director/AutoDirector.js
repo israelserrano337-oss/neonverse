@@ -297,7 +297,8 @@ export function generate(o) {
     const p = C.transitionFreq * (sectionChange ? 1 : 0.55);
     if (!rngT.chance(p)) {
       // Corte suave: fundido breve en lugar de un corte seco (evita saltos bruscos de brillo)
-      if (safeCuts) { const d = Math.min(0.6, Math.max(0.35, beatLen)); out.transitions.push({ id: `T${i}_${s.id}_cut`, track: 'transitions', type: 'fade', start: +Math.max(0, s.start - d / 2).toFixed(4), dur: +d.toFixed(4), params: { speed: 1, direction: 0, intensity: 0.5, color: 'c0' } }); }
+      // 2 golpes (0,5-0,8 s): con 1 golpe (0,36 s a 165 BPM) el fundido entre dos escenas muy distintas daba saltos de brillo
+      if (safeCuts) { const d = Math.min(0.8, Math.max(0.5, beatLen * 2)); out.transitions.push({ id: `T${i}_${s.id}_cut`, track: 'transitions', type: 'fade', start: +Math.max(0, s.start - d / 2).toFixed(4), dur: +d.toFixed(4), params: { speed: 1, direction: 0, intensity: 0.5, color: 'c0' } }); }
       continue;
     }
     const high = s.energy > 0.62 || prev.energy > 0.7;
@@ -305,7 +306,8 @@ export function generate(o) {
     const type = weightedPick(rngT, pool, recent.transitions.slice(-1), 0.35);
     recent.transitions.push(type);
     const fast = ['glitch', 'digital', 'rgb'].includes(type);
-    let dur = type === 'flash' ? Math.max(0.8, beatLen * 2) : fast ? beatLen * rngT.pick([0.5, 1]) : beatLen * (high ? 2 : rngT.pick([2, 4])) * lerp(1.2, 0.7, C.sceneSpeed);
+    // Mínimos: más cortas, el cambio de una escena oscura a una clara (o al revés) saltaba de brillo de un fotograma a otro
+    let dur = type === 'flash' ? Math.max(0.8, beatLen * 2) : fast ? Math.max(0.3, beatLen * rngT.pick([0.5, 1])) : Math.max(0.9, beatLen * (high ? 2 : rngT.pick([2, 4])) * lerp(1.2, 0.7, C.sceneSpeed));
     dur = Math.min(dur, (s.end - s.start) * 0.5, (prev.end - prev.start) * 0.5);
     if (dur < 0.15) continue;
     const start = fast ? s.start - dur * 0.5 : s.start - dur * 0.5;

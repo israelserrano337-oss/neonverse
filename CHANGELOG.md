@@ -1,5 +1,9 @@
 # Cambios
 
+## 2.9.7 — 20-12-2026
+- **Menos saltos de brillo en cada bombo.** Con el Reactor y la canción del vídeo del iPhone, a 60 FPS, el mayor salto entre fotogramas baja de 33,2 a 9,9 (el límite es 12,5). El pulso del bombo pasaba de 0 a 1 en un fotograma, y el ecualizador Reactor (y otros) encendía media pantalla de golpe. Ahora sube durante los 0,1 s anteriores al golpe y tiene el pico justo en el golpe, así que sigue cayendo a tiempo. Todo lo que se mueve con el bombo empieza a crecer un poco antes.
+- **Transiciones entre escenas más largas.** El fundido de «corte suave» dura ahora 2 golpes (0,5–0,8 s); antes duraba 1 golpe (0,36 s a 165 BPM). Mínimos nuevos: 0,3 s para los glitch y 0,9 s para el resto, salvo que la escena sea más corta.
+
 ## 2.9.6 — 20-12-2026
 - **La app muestra su número de versión**: en la pantalla de carga, en la barra superior (también en iPhone), en Ajustes → Sistema y en el título de la pestaña.
 - **El MP4 lleva la versión en el nombre** (`neonverse-video-60s-v2.9.6.mp4`), para saber con qué versión se hizo cada vídeo.

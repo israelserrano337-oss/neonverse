@@ -223,3 +223,11 @@ test('2.9.5: túneles más tenues sobre una foto a pantalla completa de fondo', 
   assert.ok(n > 20, `escenas comprobadas: ${n}`);
 });
 
+
+test('Transiciones entre escenas (2.9.7): con tiempo para no saltar de brillo', () => {
+  for (const pr of ['cyberpunk', 'synthwave', 'trance', 'hard-techno']) for (const seed of [3, 7, 19, 29]) {
+    const r = run(seed, pr, project());
+    const fades = r.tracks.transitions.filter((t) => t.type === 'fade' && t.id.endsWith('_cut'));
+    for (const f of fades) assert.ok(f.dur >= 0.5 - 1e-3, `${pr}/${seed}: fundido de corte de ${f.dur} s`);
+  }
+});

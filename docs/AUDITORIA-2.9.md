@@ -240,3 +240,31 @@ El vídeo se creó a las 16:06, unos minutos después de publicar la 2.9.5 (15:5
 
 **Lo que se probó en el navegador:** un cambio entre dos fotos de fondo a pantalla completa (cyberpunk, semilla 7) sube de forma suave, como mucho 0,5 de luma por fotograma. Ese caso no reproduce los saltos. Queda pendiente reproducirlos con fotos reales.
 
+## Anexo 2.9.7: causa de los saltos de brillo
+
+Se cargó en la app el audio del vídeo del iPhone y se renderizaron los 60 s, fotograma a fotograma a 30 FPS, con 3 perfiles (cyberpunk, synthwave, trance), 3 semillas (3, 7, 19) y las 6 fotos de la demo. Después se fue quitando cada capa en los instantes con salto.
+
+**Causa principal.** Con el ecualizador Reactor y sin fotos (trance, semilla 19, 32,6–33,6 s), la luma pasaba de 129 a 154 en un fotograma en cada bombo y bajaba en unos 10 fotogramas. Sin el ecualizador se quedaba en unos 20. Es la misma forma que en el vídeo (subida en un fotograma y bajada lenta, entre 32 y 42 s). Venía de `kickPulse`, que saltaba de 0 a la fuerza del golpe en un fotograma.
+
+**Arreglos:**
+- `kickPulse` y `hitPulse` suben con una curva suave en los 0,1 s previos al golpe (todo se calcula sin tiempo real, así que se conoce el golpe siguiente).
+- Las transiciones tienen duraciones mínimas.
+
+**Medido** (saltos de más de 12,5 entre fotogramas a 30 FPS; a 60 FPS, como el vídeo del iPhone, cada salto es más o menos la mitad):
+
+| | 2.9.6 | solo el pulso | 2.9.7 |
+|---|---|---|---|
+| Saltos en total (9 montajes de 60 s) | 158 | 129 | 107 |
+| Reactor sin fotos, en cada bombo | 25–30 | 13–16 | 13–16 |
+| En transiciones | — | 63 | 48 |
+
+A 60 FPS (trance, semilla 19, 32,6–36,4 s, solo el Reactor), el mayor salto baja de 33,2 a 9,9 y los saltos de más de 12,5 pasan de 4 a 0. El 33,2 es del mismo orden que los del vídeo (28–34).
+
+**En el vídeo, no todos los saltos son del pulso.** De los 7 de 32–42 s, 4 caen entre 30 y 50 ms antes de un bombo: encajan con el pulso o con un cambio de foto, que empieza 0,1 s antes. Los otros 3 no coinciden con ningún bombo. A los 38,63 s se ve un cambio de foto. El arreglo está probado con el Reactor; para el vídeo es probable, pero no está demostrado.
+
+**Lo que queda:**
+- el primer fotograma del vídeo (de negro a la escena en unos 0,07 s): la primera foto entra en 0,072 s cuando su tramo es corto, por el tope `pd*0.6` de su fundido;
+- las ondas de choque del Reactor, que aparecen de golpe en cada bombo, y sus barras, que siguen el nivel de cada banda sin suavizar;
+- algunos cambios de foto enmarcada sobre los golpes, con ecualizador;
+- parte de las transiciones (barridos, cortinas y portales entre escenas muy distintas).
+

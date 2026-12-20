@@ -1,5 +1,7 @@
 // Vista de lectura del análisis: audio.at(t) devuelve los niveles en el instante t (interpolados, puros).
 import { RATE, SPEC_BANDS, BAND_NAMES } from './analysis-core.js';
+/** Segundos que tarda un pulso de golpe en subir (antes del golpe): sin escalones de brillo a 30/60 FPS. */
+export const PULSE_RISE = 0.1;
 
 function sample(arr, t) {
   const n = arr.length;
@@ -109,7 +111,7 @@ export class Analysis {
   }
   /**
    * Señales de MOVIMIENTO ligadas a los golpes reales (no a la rejilla): suben en el instante del golpe y caen después.
-   *   kickPulse / hitPulse: 0..1, caída exponencial (0,17 s / 0,13 s)
+   *   kickPulse / hitPulse: 0..1, suben en los 0,1 s previos (pico en el golpe) y caen en exponencial (0,17 s / 0,13 s)
    *   kickTravel: desplazamiento acumulado (cada bombo da un «empujón» que se frena en ~0,3 s)
    *   kickAge0..2: segundos desde los tres últimos bombos
    */
@@ -117,8 +119,11 @@ export class Analysis {
     const D = this._drums();
     const last = (set) => { const a = set.t; let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m] <= t) { r = m; lo = m + 1; } else hi = m - 1; } return r; };
     const k = last(D.kick), h = last(D.hit);
-    out.kickPulse = k < 0 ? 0 : D.kick.s[k] * Math.exp(-(t - D.kick.t[k]) / 0.17);
-    out.hitPulse = h < 0 ? 0 : D.hit.s[h] * Math.exp(-(t - D.hit.t[h]) / 0.13);
+    // Subida anticipada (0,1 s antes del golpe, pico justo en el golpe): de un fotograma al siguiente el pulso
+    // saltaba de 0 a 1 y el Reactor y otros ecualizadores encendían media pantalla de golpe (vídeo del iPhone, 32-42 s).
+    const rise = (set, i) => { if (i >= set.t.length) return 0; const x = Math.min(1, Math.max(0, 1 - (set.t[i] - t) / PULSE_RISE)); return set.s[i] * x * x * (3 - 2 * x); };
+    out.kickPulse = Math.max(k < 0 ? 0 : D.kick.s[k] * Math.exp(-(t - D.kick.t[k]) / 0.17), rise(D.kick, k + 1));
+    out.hitPulse = Math.max(h < 0 ? 0 : D.hit.s[h] * Math.exp(-(t - D.hit.t[h]) / 0.13), rise(D.hit, h + 1));
     const tau = 0.3;
     let tr = k < 0 ? 0 : D.kick.cum[k + 1] * tau;
     for (let j = k; j >= 0 && j > k - 10; j--) tr -= D.kick.s[j] * tau * Math.exp(-(t - D.kick.t[j]) / tau);

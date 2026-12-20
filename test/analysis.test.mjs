@@ -54,3 +54,18 @@ test('Golpes de batería: coinciden con el bombo y no aparecen en la pausa sin b
   const kicks = a.drumHits({ mode: 'kicks', minGap: 0.25 });
   assert.ok(Math.abs(kicks.length - outside.length) < outside.length * 0.25);
 });
+
+test('Pulso del bombo (2.9.7): sube antes del golpe, pico en el golpe y sin escalones entre fotogramas', async () => {
+  const { PULSE_RISE } = await import('../app/js/audio/analysis.js');
+  const { mono, sr } = synthTrack({ bpm: 165, seconds: 20 });
+  const a = new Analysis(analyze(mono, sr));
+  const kicks = a.drumHits({ mode: 'kicks', minGap: 0.2 });
+  assert.ok(kicks.length > 20, `pocos bombos: ${kicks.length}`);
+  let maxStep = 0, prev = null;
+  for (let f = 0; f < 20 * 60; f++) { const v = a.at(f / 60).kickPulse; if (prev != null) maxStep = Math.max(maxStep, Math.abs(v - prev)); prev = v; }
+  // antes saltaba de ~0 a ~1 en un fotograma; ahora la subida dura 0,1 s (6 fotogramas a 60 FPS) y la caída es exponencial
+  assert.ok(maxStep < 0.45, `escalón del pulso entre fotogramas: ${maxStep.toFixed(2)}`);
+  const k = kicks[10];
+  const atKick = a.at(k.t).kickPulse, before = a.at(k.t - PULSE_RISE / 2).kickPulse, after = a.at(k.t + 0.05).kickPulse;
+  assert.ok(atKick >= before && atKick >= after, `el pico no cae en el golpe: ${before.toFixed(2)} ${atKick.toFixed(2)} ${after.toFixed(2)}`);
+});

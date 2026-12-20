@@ -97,3 +97,38 @@ En el navegador integrado (Chromium) emulando un móvil de 375×812:
 
 ## 6. Publicación
 Los cambios están en `D:\Videos\neonverse-ai-2.0`, sin commit. `app/sw.js` se regeneró (caché `neonverse-<hash>`), así que la app de la pantalla de inicio del iPhone descargará la versión nueva al abrirse con conexión. Para publicarla hay que hacer commit y push a `main`: GitHub Pages la sirve en https://israelserrano337-oss.github.io/neonverse/ en 1–2 minutos.
+
+## Anexo 2.9.1: revisión del vídeo real exportado en el iPhone
+
+Vídeo recibido por WhatsApp: 464×832, H.264 Baseline a 1,6 Mbit/s, 60 FPS, 60 s, AAC 44,1 kHz. WhatsApp lo recomprime: la resolución y la nitidez no son las de la exportación original (1080×1920). Sí se pueden juzgar el montaje, los brillos y la sincronía.
+
+**Lo que se midió en el vídeo (luma media por fotograma, 3600 fotogramas):**
+- Sin fotogramas negros ni congelados. Duración, FPS y sonido completos (media −11,1 dB, pico 0,0 dB).
+- 4 saltos de brillo entre fotogramas por encima de 12,5/255; el mayor, 16,7 a los 6,1 s. En los fotogramas extraídos, una foto sustituye a otra con un escalón de 17 en un solo fotograma. La causa probable es la que se encontró después (la foto saliente seguía al 100 % y desaparecía de golpe). No se puede confirmar sin el proyecto original.
+- En 1,9 s, la primera foto entraba de negro a pleno brillo en 0,1 s.
+- De 35 a 45 s (luma ≈ 126), la foto de fondo bajo un ecualizador quedaba quemada: el halo del núcleo del ecualizador formaba una banda blanca sobre la cara.
+- Con «Distorsión» fuerte la cara no se reconocía.
+
+**Cambios (2.9.1):** ver `CHANGELOG.md`. La causa principal de los destellos al cambiar de foto era doble:
+1. Con mezcla aditiva, la foto saliente acababa 0,1 s después de que la entrante terminara de aparecer, y a mitad del cambio las dos estaban casi al 90 %.
+2. Con marco, la entrante no tapaba a la saliente, que seguía al 100 % hasta su último fotograma y desaparecía de golpe.
+
+Ahora las dos se cruzan en la misma ventana. Las dos curvas son smoothstep, así que las opacidades suman 1.
+
+**Medido en el navegador (Chromium, misma canción de demostración, 6 retratos sintéticos que alternan muy claro y muy oscuro, el peor caso, 30 FPS, semilla 11):**
+
+| | 2.9.0 | 2.9.1 |
+|---|---|---|
+| Salto máximo entre fotogramas | 47,4 | 23,0 |
+| Fotogramas por encima de 12,5 | 100 | 41 |
+| Luma media con foto bajo ecualizador | 115 | 88 |
+
+Con las semillas 23 y 57: 22 y 32 fotogramas por encima del límite. El 3D solo, sin fotos, da 2. Lo que queda se reparte entre:
+- cambios al golpe entre fotos de brillo opuesto en 0,15 s;
+- **fotos en los cambios de escena (pendiente de investigar):** 8 a 14 por semilla.
+
+Con fotos reales, de brillo menos extremo, se espera que haya menos, pero no se ha medido.
+
+**No probado:**
+- La igualación de brillo, ahora completa (factor 0,4–2,5), solo se ha comprobado con retratos sintéticos, no con fotos reales. Una foto clara bajo un ecualizador puede quedar en torno a 0,25 de su brillo original.
+- Una exportación nueva en el iPhone 15. Para juzgar la nitidez, conviene pasar el MP4 original por AirDrop, Archivos o un cable, no por WhatsApp.

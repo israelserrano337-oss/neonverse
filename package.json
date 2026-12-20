@@ -1,7 +1,7 @@
 {
   "name": "neonverse-ai",
   "productName": "NEONVERSE AI",
-  "version": "2.9.0",
+  "version": "2.9.1",
   "description": "NEONVERSE AI 2.0 — Futuristic Music Video Studio: túneles 3D, mallas eléctricas, fotografías animadas y Auto Director sincronizado con la música, con exportación MP4 real.",
   "author": "NEONVERSE",
   "license": "UNLICENSED",
@@ -47,14 +47,23 @@
       "!node_modules/**/*"
     ],
     "extraResources": [
-      { "from": "build/ffmpeg-win", "to": "ffmpeg", "filter": ["*.exe"] }
+      {
+        "from": "build/ffmpeg-win",
+        "to": "ffmpeg",
+        "filter": [
+          "*.exe"
+        ]
+      }
     ],
     "afterPack": "scripts/after-pack.cjs",
     "npmRebuild": false,
     "win": {
       "icon": "build/icon.ico",
       "signAndEditExecutable": false,
-      "target": ["nsis", "portable"]
+      "target": [
+        "nsis",
+        "portable"
+      ]
     },
     "nsis": {
       "oneClick": false,
@@ -74,7 +83,9 @@
     },
     "linux": {
       "icon": "build/icons",
-      "target": ["dir"]
+      "target": [
+        "dir"
+      ]
     }
   }
 }

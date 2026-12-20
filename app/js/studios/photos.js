@@ -67,6 +67,7 @@ export const PHOTO_CLIP_PARAMS = [
   { key: 'frame', label: 'Enmarcar en la escena', options: [{ value: 'none', label: 'No (usar la máscara de la foto)' }, ...MASKS.filter(([id]) => id !== 'none').map(([value, label]) => ({ value, label }))], value: 'none' },
   { key: 'hitFx', label: 'Efecto de impacto al entrar', options: [{ value: 'none', label: 'Ninguno' }, { value: 'punch', label: 'Zoom de impacto' }, { value: 'glitch', label: 'Glitch' }, { value: 'rgb', label: 'RGB' }, { value: 'shake', label: 'Sacudida' }, { value: 'flash', label: 'Destello suave' }], value: 'none' },
   { key: 'hitAmount', label: 'Intensidad del impacto', min: 0, max: 1, step: 0.01, value: 0.8 },
+  { key: 'level', label: 'Luz de la foto en la escena', min: 0.3, max: 1.3, step: 0.01, value: 1 },
   { key: 'frameScale', label: 'Tamaño del marco', min: 0.3, max: 1, step: 0.01, value: 0.62 },
   { key: 'fadeIn', label: 'Fundido de entrada (s)', min: 0, max: 3, step: 0.05, value: 0.4 },
   { key: 'fadeOut', label: 'Fundido de salida (s)', min: 0, max: 3, step: 0.05, value: 0.4 },
@@ -279,7 +280,9 @@ export function buildPhotoLayer(p, env) {
       // Impacto al entrar la foto: envolvente que decae en ~0,15 s desde el golpe
       // el fundido empieza un poco antes (hitDelay) para que la foto nueva esté completa justo en el golpe
       const lh = local - (p.hitDelay || 0);
-      const hk = p.hitFx && p.hitFx !== 'none' && lh >= 0 ? Math.exp(-lh / (p.hitDecay || 0.18)) * (p.hitAmount ?? 0.8) : 0;
+      let hk = p.hitFx && p.hitFx !== 'none' && lh >= 0 ? Math.exp(-lh / (p.hitDecay || 0.18)) * (p.hitAmount ?? 0.8) : 0;
+      // el destello sube en ~3 fotogramas en vez de en uno (antes era un escalón de brillo en el golpe)
+      if (p.hitFx === 'flash' || p.hitFx === 'rgbglitch') hk *= Math.min(1, lh / 0.05);
       let hitScale = 1;
       if (hk > 0) {
         if (p.hitFx === 'punch') { zoom *= 1 + 0.3 * hk; hitScale = 1 + 0.06 * hk; }
@@ -301,8 +304,8 @@ export function buildPhotoLayer(p, env) {
       u.uHitFlash.value = p.hitFx === 'flash' ? 0.06 * hk : 0; // limitado: no supera ~15/255 aunque se repita en cada golpe
       u.uMask.value = MASK_INDEX[p.mask] ?? 0; u.uAspect.value = (w * sc) / (hgt * sc);
       // Igualación de brillo; con cambios en cada golpe (matchLuma) más fuerte: todas las fotos quedan con el mismo brillo medio
-      u.uGain.value = p.autoExposure !== false && ph.luma ? (p.matchLuma ? clamp(Math.pow(0.34 / Math.max(0.03, ph.luma), 0.75), 0.5, 2) : clamp(0.36 / Math.max(0.05, ph.luma), 0.6, 1.5)) : 1;
-      u.uBright.value = p.brightness ?? 1; u.uContrast.value = p.contrast ?? 1; u.uSat.value = p.saturation ?? 1;
+      u.uGain.value = p.autoExposure !== false && ph.luma ? (p.matchLuma ? clamp(0.34 / Math.max(0.03, ph.luma), 0.4, 2.5) : clamp(0.36 / Math.max(0.05, ph.luma), 0.6, 1.5)) : 1;
+      u.uBright.value = (p.brightness ?? 1) * (p.level ?? 1); u.uContrast.value = p.contrast ?? 1; u.uSat.value = p.saturation ?? 1;
       u.uFA.value = FILTER_IDS.indexOf(p.filterA); u.uFB.value = FILTER_IDS.indexOf(p.filterB);
       u.uFAAmt.value = p.filterAAmount ?? 0; u.uFBAmt.value = p.filterBAmount ?? 0;
       // Fundidos de entrada/salida (envolvente, nunca de golpe)

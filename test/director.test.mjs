@@ -131,3 +131,35 @@ test('2.9: fotos del director integradas con el 3D (vídeo vertical)', () => {
   }
   assert.ok(n > 100, 'se generaron fotos');
 });
+
+test('2.9.1: cambios de foto sin escalones de brillo (vídeo del iPhone)', () => {
+  const p = project(6);
+  p.photos.forEach((ph, i) => { ph.w = i % 2 ? 3000 : 2000; ph.h = i % 2 ? 2000 : 3000; });
+  const covers = (c) => (!c.frame || c.frame === 'none') && c.blend !== 'screen' && !['particles', 'disintegrate', 'hologram'].includes(c.effect);
+  let pares = 0;
+  for (let seed = 1; seed <= 25; seed++) {
+    for (const pr of ['cyberpunk', 'synthwave', 'hard-techno', 'cosmic']) {
+      const r = run(seed, pr, p);
+      const eqScenes = new Set(r.tracks.equalizers.map((c) => c.sceneId));
+      const byScene = {};
+      for (const c of r.tracks.photos) (byScene[c.sceneId] ||= []).push(c);
+      for (const list of Object.values(byScene)) {
+        list.sort((a, b) => a.start - b.start);
+        list.forEach((c, j) => {
+          if (c.params.effect === 'distortion') assert.ok(c.params.effectAmount <= 0.35, 'distorsión suave: las caras se reconocen');
+          if (j === 0) assert.ok(c.params.fadeIn >= Math.min(0.25, c.dur * 0.6) - 1e-3, `primera foto: entrada de ${c.params.fadeIn} s`);
+          if (eqScenes.has(c.sceneId) && c.params.blend !== 'front') assert.ok(c.params.level <= 0.62 + 1e-9, 'foto de fondo bajo un ecualizador: más tenue');
+          const nx = list[j + 1]; if (!nx) return;
+          if (!covers(nx.params) || !covers(c.params) || nx.params.blend !== c.params.blend) {
+            pares++;
+            // la saliente se apaga en la misma ventana en que entra la nueva: opacidades que suman 1
+            assert.ok(Math.abs(c.start + c.dur - (nx.start + nx.params.fadeIn)) < 2e-3, `fin ${c.start + c.dur} ≠ ${nx.start + nx.params.fadeIn}`);
+            assert.equal(c.params.fadeOut, nx.params.fadeIn);
+          }
+        });
+      }
+      for (const c of r.tracks.equalizers) if (r.tracks.photos.some((ph) => ph.sceneId === c.sceneId)) assert.ok(c.params.core <= 0.55, 'ecualizador con fotos: núcleo más suave');
+    }
+  }
+  assert.ok(pares > 50, `pares con fundido cruzado: ${pares}`);
+});

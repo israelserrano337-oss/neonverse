@@ -137,7 +137,8 @@ function timing(cfg, events, i) {
   if (cfg.transition === 'cut') return { fade: 0, lead: 0 };
   if (cfg.transition === 'crossfade') { const fade = Math.min(T, gap * 0.45); return { fade, lead: e.manual ? 0 : fade / 2 }; }
   // zoom / flash / rgb glitch: entrada de ~3 fotogramas, completa justo en el golpe; el efecto decae después
-  const fade = Math.min(0.09, T, gap * 0.4);
+  // al menos 0,1 s (3 fotogramas a 30 FPS): con menos, el cambio entre una foto clara y una oscura era un escalón de brillo
+  const fade = Math.min(0.14, Math.max(0.1, T), gap * 0.45);
   return { fade, lead: e.manual ? 0 : fade };
 }
 

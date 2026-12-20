@@ -86,7 +86,8 @@ test('Pase «en cada golpe de batería»: cada cambio cae en un golpe, con efect
   assert.ok(clips.length >= hits.length * 0.9, `${clips.length} cambios / ${hits.length} golpes`);
   for (const c of clips.slice(1)) assert.ok(hits.some((h) => Math.abs(h - (c.start + c.params.hitDelay)) < 0.011), `cambio fuera de golpe: ${c.start}`);
   assert.ok(clips.slice(1).every((c) => c.params.hitFx !== 'none'));
-  assert.ok(clips.slice(1).every((c) => c.params.fadeIn <= 0.1));
+  // 2.9.1: fundido de hasta 0,15 s centrado en el golpe (con 0,1 s, a 30 FPS el cambio entre fotos claras y oscuras era un escalón de brillo)
+  assert.ok(clips.slice(1).every((c) => c.params.fadeIn <= 0.15 && c.params.fadeIn >= 0.05));
 });
 
 import { exportRange } from '../app/js/export/Exporter.js';

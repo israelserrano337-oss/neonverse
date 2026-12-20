@@ -1,5 +1,13 @@
 # Cambios
 
+## 2.9.1 — 20-12-2026
+Ajustes tras revisar un vídeo real exportado en el iPhone (60 s, 60 FPS):
+- **Cambios de foto sin destellos.** Cuando la foto nueva no tapa toda la pantalla (con marco, mezcla aditiva u otra capa), la anterior se apaga en la misma ventana en que entra la nueva. Antes seguía al 100 % hasta su último fotograma y desaparecía de golpe, o las dos coincidían casi al 90 % y la imagen se aclaraba.
+- **Cambios al golpe más suaves:** fundido de 0,15 s centrado en el golpe (antes 0,1 s), también en el pase al ritmo y en Beat-Sync; el destello de impacto sube en 3 fotogramas en lugar de en uno; brillo de las fotos igualado del todo.
+- **Fotos con ecualizador:** la foto de fondo va más tenue y el ecualizador baja su núcleo luminoso y su brillo; su halo formaba una banda blanca sobre las caras.
+- La distorsión del director es más suave (las caras se reconocen) y la primera foto de cada escena entra en 0,25 s como mínimo.
+- Nuevo control por foto: «Luz de la foto en la escena».
+
 ## 2.9.0 — 20-12-2026
 - **Corregido: las fotos del Auto Director no se veían.** Beat-Sync (activado al añadir las primeras fotos) sustituía la pista de fotos y tapaba el 3D toda la canción. «Generar vídeo» lo pone en pausa y lo avisa.
 - **Fotos mejor integradas:** marcos de tamaño fijo dentro del cuadro (las horizontales ya no se salen del 9:16), fotos horizontales en forma, sin fotos delante a pantalla completa en drops, menos mezcla aditiva y brillo igualado en todas.

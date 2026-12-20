@@ -74,17 +74,17 @@ export function buildSlideshow(o) {
     const last = j === times.length - 1;
     // Fundido cruzado: la foto siguiente entra encima durante `ov`; esta sigue entera debajo.
     // golpes: casi corte seco (2 fotogramas) para que el cambio «pegue» con la batería
-    const ov = last ? 0 : hitMode ? Math.min(0.1, seg * 0.3) : Math.min(0.4, Math.max(0.1, seg * ovFrac));
+    const ov = last ? 0 : hitMode ? Math.min(0.15, seg * 0.45) : Math.min(0.4, Math.max(0.1, seg * ovFrac));
     const ph = photos[j % photos.length];
     const effect = o.effect && o.effect !== 'varied' ? o.effect : fxList[j % fxList.length];
     const prevSeg = j ? times[j] - times[j - 1] : seg;
-    const lead = hitMode && j > 0 ? Math.min(0.07, prevSeg * 0.2) : 0; // la foto nueva ya está entera justo en el golpe
+    const lead = hitMode && j > 0 ? Math.min(0.1, prevSeg * 0.3) : 0; // la foto nueva ya está entera justo en el golpe
     clips.push({
       id: uid('c'), track: 'photos', type: 'photo', start: +(start - lead).toFixed(4), dur: +(seg + ov + lead).toFixed(4),
       params: {
         photoId: ph.id, effect, effectAmount: 0.55, motion: MOTIONS[j % MOTIONS.length], motionAmount: 0.5,
         parallax: 0.3, depth: 0.2, react: 0.7,
-        fadeIn: j === 0 ? Math.min(0.5, seg * 0.4) : hitMode ? Math.min(0.1, (times[j] - times[j - 1]) * 0.3) : Math.min(0.4, Math.max(0.1, (times[j] - times[j - 1]) * ovFrac)),
+        fadeIn: j === 0 ? Math.min(0.5, seg * 0.4) : hitMode ? Math.min(0.15, (times[j] - times[j - 1]) * 0.45) : Math.min(0.4, Math.max(0.1, (times[j] - times[j - 1]) * ovFrac)),
         matchLuma: hitMode, hitDelay: +lead.toFixed(4),
         hitFx: j === 0 ? 'none' : hitFx === 'varied' ? VARIED_HIT[j % VARIED_HIT.length] : hitFx, hitAmount: 0.8,
         fadeOut: last ? Math.min(0.5, seg * 0.4) : 0,

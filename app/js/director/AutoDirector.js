@@ -191,30 +191,44 @@ export function generate(o) {
       const shapeFrame = frame === 'circle' || frame === 'hexagon' || frame === 'diamond' ? frame : rng.pick(shapes.length ? shapes : ['circle', 'hexagon']);
       for (let j = 0; j < count; j++) {
         const segEnd = j + 1 < count ? grid[j + 1] : sc.end, seg = segEnd - grid[j];
-        const ov = j + 1 < count ? (onHits ? Math.min(0.1, seg * 0.3) : Math.min(0.35, Math.max(0.1, seg * 0.3))) : 0;
+        const ov = j + 1 < count ? (onHits ? Math.min(0.15, seg * 0.45) : Math.min(0.35, Math.max(0.1, seg * 0.3))) : 0;
         const pd = seg;
         const ph = photos[photoCursor % photos.length]; photoCursor++;
         const wide = portraitOut && ph.w && ph.h && ph.w / ph.h > 1.15;
         // con cambios en cada golpe: solo efectos de movimiento (los de luz cambiarían el brillo en cada golpe)
         const fx = onHits ? rng.pick(['cinezoom', 'parallax', 'zoom3d', 'camera']) : weightedPick(rng, profile.photoFx, recent.photoFx.slice(-2), 0.3);
         recent.photoFx.push(fx);
-        const lead = onHits && j > 0 ? Math.min(0.07, (grid[j] - grid[j - 1]) * 0.2) : 0;
+        const lead = onHits && j > 0 ? Math.min(0.1, (grid[j] - grid[j - 1]) * 0.3) : 0; // fundido de ~0,15 s centrado en el golpe: sin escalones de brillo a 30 FPS
         push('photos', 'photo', grid[j] - lead, seg + ov + lead, {
-          photoId: ph.id, effect: fx, effectAmount: +rng.range(0.4, 0.85).toFixed(3),
+          photoId: ph.id, effect: fx, effectAmount: +Math.min(fx === 'distortion' ? 0.35 : 1, rng.range(0.4, 0.85)).toFixed(3), // la distorsión fuerte deja las caras irreconocibles
           motion: rng.pick(['in', 'out', 'left', 'right', 'orbit', 'drift']), motionAmount: +rng.range(0.3, 0.8).toFixed(3),
           parallax: +rng.range(0.1, 0.6).toFixed(3), depth: +rng.range(0, 0.6).toFixed(3), react: +lerp(0.3, 1.2, C.sensitivity).toFixed(3),
           hitFx: onHits && j > 0 ? hitPool[j % hitPool.length] : 'none', hitAmount: 0.75, matchLuma: true, hitDelay: +lead.toFixed(4),
-          fadeIn: +(j === 0 ? Math.min(0.9, pd * 0.28) : onHits ? Math.min(0.1, (grid[j] - grid[j - 1]) * 0.3) : Math.min(0.35, Math.max(0.1, (grid[j] - grid[j - 1]) * 0.3))).toFixed(3), fadeOut: +(j + 1 < count ? (blend === 'screen' ? ov : 0) : Math.max(Math.min(0.9, pd * 0.28), Math.min(0.45, pd * 0.5))).toFixed(3), // mezcla aditiva: fundido simétrico (si no, se sumarían)
+          fadeIn: +(j === 0 ? Math.min(0.9, Math.max(0.25, pd * 0.28), pd * 0.6) : onHits ? Math.min(0.15, (grid[j] - grid[j - 1]) * 0.45) : Math.min(0.35, Math.max(0.1, (grid[j] - grid[j - 1]) * 0.3))).toFixed(3), fadeOut: +(j + 1 < count ? (blend === 'screen' ? ov : 0) : Math.max(Math.min(0.9, pd * 0.28), Math.min(0.45, pd * 0.5))).toFixed(3), // mezcla aditiva: fundido simétrico (si no, se sumarían)
+          // De fondo, la foto va algo más tenue para que el neón se lea encima (si no, las caras se queman);
+          // bajo un ecualizador, más aún: su halo y el resplandor tapaban la cara con una banda blanca.
+          level: !(wide && !framed) && blend !== 'front' ? (hasEq ? 0.62 : 0.8) : hasEq ? 0.85 : 1,
           blend: wide && !framed ? 'front' : blend, frame: wide && (!framed || frame === 'rounded' || frame === 'soft' || frame === 'neonframe') ? shapeFrame : frame,
         });
       }
     }
+    // Ecualizador con fotos en la misma escena: menos resplandor, para que no se coma la foto
+    if (hasEq && out.photos.some((c) => c.sceneId === sceneId)) for (const c of out.equalizers) if (c.sceneId === sceneId) { c.params.glow = +(c.params.glow * 0.72).toFixed(3); c.params.core = 0.55; } // el halo del núcleo es lo que formaba la banda blanca
     // Fundido cruzado: si la foto que entra no tapa del todo (partículas, desintegración, holograma, mezcla aditiva),
     // la anterior debe desvanecerse a la vez; si no, desaparecería de golpe por debajo.
     const scenePhotos = out.photos.filter((c) => c.sceneId === sceneId).sort((x, y) => x.start - y.start);
+    // Una foto «tapa» a la anterior solo si ocupa toda la pantalla, es opaca y va en la misma capa.
+    // Con marco (es más pequeña) o en otra capa, la anterior seguía al 100 % y desaparecía de golpe al acabar.
+    const covers = (c) => (!c.frame || c.frame === 'none') && c.blend !== 'screen' && !['particles', 'disintegrate', 'hologram'].includes(c.effect);
     for (let j = 0; j + 1 < scenePhotos.length; j++) {
-      const nx = scenePhotos[j + 1].params;
-      if (['particles', 'disintegrate', 'hologram'].includes(nx.effect) || nx.blend === 'screen' || ['particles', 'disintegrate', 'hologram'].includes(scenePhotos[j].params.effect)) scenePhotos[j].params.fadeOut = nx.fadeIn;
+      const nx = scenePhotos[j + 1].params, pv = scenePhotos[j].params;
+      if (!covers(nx) || !covers(pv) || nx.blend !== pv.blend) {
+        // misma ventana que el fundido de entrada: las dos curvas son smoothstep, así que las opacidades suman 1
+        // (antes la saliente acababa 0,1 s más tarde y a mitad del cambio las dos estaban casi al 90 %: destello)
+        const cur = scenePhotos[j];
+        cur.params.fadeOut = nx.fadeIn;
+        cur.dur = +(scenePhotos[j + 1].start + nx.fadeIn - cur.start).toFixed(4);
+      }
     }
     outScenes.push({ id: sceneId, start: sc.start, end: sc.end, seed: sceneSeed, frozen: false, section: sc.section, energy: +e.toFixed(3) });
   });

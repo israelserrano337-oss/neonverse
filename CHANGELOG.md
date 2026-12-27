@@ -1,5 +1,8 @@
 # Cambios
 
+## 2.11.0 — 28-12-2026
+- **«Fin de Año 2027» sigue la canción.** Los láseres cambian en cada tiempo (y de dibujo cada 4 compases); ecualizador circular y pantallas con el espectro; ondas, chorros de chispas y golpe de cámara con el bombo; un fuego artificial estalla en el golpe (más seguidos en los tramos fuertes); el público, el título y el año saltan al ritmo; confeti en los estribillos. La secuencia ya no se repite cada 12 s.
+
 ## 2.10.0 — 27-12-2026
 - **Nueva escena «Fin de Año 2027»** en Túneles 3D: anillo de fuego con corona, escenario con láseres, público que salta a compás, título dorado (tres mensajes), fuegos artificiales y «2027» en el cielo. En un clip, la secuencia empieza con el clip (8 s; después siguen los fuegos). «Velocidad» la acelera o frena. El Auto Director no la elige solo.
 

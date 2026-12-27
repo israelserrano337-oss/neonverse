@@ -1,5 +1,8 @@
 # Cambios
 
+## 2.10.0 — 27-12-2026
+- **Nueva escena «Fin de Año 2027»** en Túneles 3D: anillo de fuego con corona, escenario con láseres, público que salta a compás, título dorado (tres mensajes), fuegos artificiales y «2027» en el cielo. En un clip, la secuencia empieza con el clip (8 s; después siguen los fuegos). «Velocidad» la acelera o frena. El Auto Director no la elige solo.
+
 ## 2.9.7 — 20-12-2026
 - **Menos saltos de brillo en cada bombo.** Con el Reactor y la canción del vídeo del iPhone, a 60 FPS, el mayor salto entre fotogramas baja de 33,2 a 9,9 (el límite es 12,5). El pulso del bombo pasaba de 0 a 1 en un fotograma, y el ecualizador Reactor (y otros) encendía media pantalla de golpe. Ahora sube durante los 0,1 s anteriores al golpe y tiene el pico justo en el golpe, así que sigue cayendo a tiempo. Todo lo que se mueve con el bombo empieza a crecer un poco antes.
 - **Transiciones entre escenas más largas.** El fundido de «corte suave» dura ahora 2 golpes (0,5–0,8 s); antes duraba 1 golpe (0,36 s a 165 BPM). Mínimos nuevos: 0,3 s para los glitch y 0,9 s para el resto, salvo que la escena sea más corta.

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { neonMaterial, shaderMaterial, instanced, vertexInst, setCommon, COLOR_MODES } from '../engine/materials.js';
 import { hashInt, mod } from '../core/util.js';
+import { newYearScene, NEWYEAR_TEXTS } from './newyear.js';
 
 const h = (i, salt = 0) => hashInt(i * 7919 + salt * 104729) / 4294967296;
 
@@ -21,6 +22,7 @@ export const TUNNEL_PARAMS = [
   { key: 'colorShift', label: 'Desplazar color', min: 0, max: 1, step: 0.01, value: 0 },
   { key: 'camera', label: 'Movimiento de cámara', min: 0, max: 1, step: 0.01, value: 0.3 },
   { key: 'react', label: 'Reacción musical', min: 0, max: 2, step: 0.01, value: 1 },
+  { key: 'message', label: 'Mensaje (solo Fin de Año)', options: NEWYEAR_TEXTS, value: 'magic', rebuild: true },
 ];
 
 // ------------------------------------------------------------ utilidades comunes (puras)
@@ -476,5 +478,6 @@ export const TUNNELS = [
   { id: 'aurora', label: 'Aurora boreal', build: cylinderTunnel('aurora'), defaults: { glow: 1.1, opacity: 0.85, speed: 0.7 } },
   { id: 'honeycomb', label: 'Panal neón', build: cylinderTunnel('honeycomb'), defaults: { glow: 1.15 } },
   { id: 'circuit', label: 'Circuito', build: cylinderTunnel('circuit'), defaults: { glow: 1.3, speed: 0.9 } },
+  { id: 'newyear', label: 'Fin de Año 2027', build: newYearScene, defaults: { opacity: 1, glow: 1, camera: 0, speed: 1 } },
 ];
 export const TUNNEL_BY_ID = Object.fromEntries(TUNNELS.map((x) => [x.id, x]));

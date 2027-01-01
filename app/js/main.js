@@ -607,7 +607,10 @@ class App {
     // director (enmarcadas en los drops, de fondo, por escena). El director manda: Beat-Sync se pausa.
     const pauseBS = !!(p.beatSync?.enabled && p.photos.length && r.tracks.photos.length);
     this.store.commit(label, (pp) => {
-      for (const t of TRACKS) pp.timeline.tracks[t] = r.tracks[t];
+      for (const t of TRACKS) {
+        if (onlySceneId && t === 'lighting') continue; // regenerar una escena no cambia las paletas del resto del vídeo
+        pp.timeline.tracks[t] = r.tracks[t];
+      }
       pp.director.scenes = r.scenes;
       pp.director.seed = s;
       pp.seed = s;

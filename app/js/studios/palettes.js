@@ -33,10 +33,38 @@ export function paletteColors(project, id) {
   return p ? p.colors : project.palette.colors;
 }
 
-const tmp = [new THREE.Color(), new THREE.Color(), new THREE.Color()];
-const tmpB = [new THREE.Color(), new THREE.Color(), new THREE.Color()];
+/** Paleta de un clip de luz que sigue a la del proyecto (la elegida en el panel Paletas). */
+export const PROJECT_PALETTE = 'project';
+/** Clips de luz del Auto Director (uno por sección). Los que añade el usuario conservan siempre su propia paleta. */
+export const isDirectorLight = (c) => /^L\d+_/.test(c.id);
+export const followsProject = (project, c) => !allPalettes(project).some((x) => x.id === c.params?.palette);
+/** Hace que las luces del Auto Director usen la paleta del proyecto: lo elegido en el panel Paletas vale para todo el vídeo. */
+export function applyProjectPalette(project) {
+  for (const c of project.timeline.tracks.lighting) if (isDirectorLight(c)) c.params = { ...c.params, palette: PROJECT_PALETTE };
+}
+/** Elegir una paleta o un color: vale para todo el vídeo y apaga el cambio automático (que, si no, la taparía). */
+export function choosePalette(project, id, colors) {
+  Object.assign(project.palette, { id, colors: [...colors], auto: false });
+  applyProjectPalette(project);
+}
+
+const trio = () => [new THREE.Color(), new THREE.Color(), new THREE.Color()];
+const tmp = trio(), tmpB = trio(), tmpAuto = trio();
 function setColors(out, hexes) { for (let i = 0; i < 3; i++) out[i].set(hexes[i] || '#ffffff'); return out; }
 function mixColors(a, b, k) { for (let i = 0; i < 3; i++) a[i].lerp(b[i], k); return a; }
+
+/** Colores de la paleta del proyecto en t (con el cambio automático por compases, si está activado). */
+function projectColors(out, pal, a) {
+  if (!pal.auto) return setColors(out, pal.colors);
+  const n = PALETTE_PRESETS.length, every = Math.max(1, pal.autoEvery || 8);
+  const pos = (a.barPos || 0) / every, i = Math.floor(pos);
+  setColors(out, PALETTE_PRESETS[((i % n) + n) % n].colors);
+  setColors(tmpAuto, PALETTE_PRESETS[(((i + 1) % n) + n) % n].colors);
+  return mixColors(out, tmpAuto, smoothstep(1 - 1 / every, 1, pos - i));
+}
+function lightColors(out, project, clip, a) {
+  return followsProject(project, clip) ? projectColors(out, project.palette, a) : setColors(out, paletteColors(project, clip.params.palette));
+}
 
 /**
  * Paleta en el instante t: base del proyecto, cambio automático por compases, clips de iluminación
@@ -44,23 +72,14 @@ function mixColors(a, b, k) { for (let i = 0; i < 3; i++) a[i].lerp(b[i], k); re
  */
 export function resolvePalette(project, lighting, t, a) {
   const pal = project.palette;
-  setColors(tmp, pal.colors);
-  if (pal.auto && !lighting.current) {
-    const presets = PALETTE_PRESETS;
-    const every = Math.max(1, pal.autoEvery || 8);
-    const pos = (a.barPos || 0) / every;
-    const i = Math.floor(pos), k = smoothstep(1 - 1 / every, 1, pos - i);
-    setColors(tmp, presets[((i % presets.length) + presets.length) % presets.length].colors);
-    setColors(tmpB, presets[(((i + 1) % presets.length) + presets.length) % presets.length].colors);
-    mixColors(tmp, tmpB, k);
-  }
   let brightness = pal.brightness ?? 1, saturation = pal.saturation ?? 1, hueShift = 0, bloom = 1, pulse = 0;
   const cur = lighting.current;
-  if (cur) {
+  if (!cur) projectColors(tmp, pal, a);
+  else {
     const cp = cur.params || {};
-    setColors(tmp, paletteColors(project, cp.palette));
+    lightColors(tmp, project, cur, a);
     const k = smoothstep(0, 0.6, t - cur.start);
-    if (lighting.previous && k < 1) { setColors(tmpB, paletteColors(project, lighting.previous.params?.palette)); mixColors(tmpB, tmp, k); for (let i = 0; i < 3; i++) tmp[i].copy(tmpB[i]); }
+    if (lighting.previous && k < 1) { lightColors(tmpB, project, lighting.previous, a); mixColors(tmpB, tmp, k); for (let i = 0; i < 3; i++) tmp[i].copy(tmpB[i]); }
     brightness *= cp.brightness ?? 1; saturation *= cp.saturation ?? 1; hueShift = cp.hueShift ?? 0; bloom = cp.bloom ?? 1; pulse = cp.pulse ?? 0;
   }
   for (const c of tmp) {

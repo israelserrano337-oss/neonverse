@@ -81,20 +81,23 @@ export function btnRow(...b) { return el('div', { class: 'btn-row' }, ...b); }
 
 /**
  * Formulario a partir de un esquema.
- * onChange(key, value, final) — final=true al soltar (crear paso de deshacer).
+ * onChange(key, value, final) — final=false: aplicar el valor; final=true: al soltar, crear el paso de deshacer.
  * extra: { photos: [...], palettes: [...] } para tipos especiales.
  */
 export function paramsForm(schema, params, onChange, extra = {}) {
   const box = el('div', { class: 'params' });
+  // Listas e interruptores no tienen fase de arrastre: se aplica el valor (final=false) y se cierra el paso (final=true).
+  // Con solo final=true, los paneles cerraban el paso de deshacer sin haber guardado el valor.
+  const set = (key, x) => { onChange(key, x, false); onChange(key, x, true); };
   for (const p of schema) {
     if (extra.skip?.includes(p.key)) continue;
     const v = params[p.key] ?? p.value;
     let ctl;
-    if (p.type === 'toggle') ctl = toggle({ label: p.label, value: v, onChange: (x) => onChange(p.key, x, true) });
+    if (p.type === 'toggle') ctl = toggle({ label: p.label, value: v, onChange: (x) => set(p.key, x) });
     else if (p.type === 'color') ctl = color({ label: p.label, value: v, onInput: (x) => onChange(p.key, x, false), onChange: (x) => onChange(p.key, x, true) });
-    else if (p.type === 'photo') ctl = select({ label: p.label, options: (extra.photos || []).map((ph, i) => ({ value: ph.id, label: `${i + 1}. ${ph.name}` })), value: v, onChange: (x) => onChange(p.key, x, true) });
-    else if (p.type === 'palette') ctl = select({ label: p.label, options: (extra.palettes || []).map((pl) => ({ value: pl.id, label: pl.name })), value: v, onChange: (x) => onChange(p.key, x, true) });
-    else if (p.options) ctl = select({ label: p.label, options: p.options, value: v, onChange: (x) => onChange(p.key, x, true) });
+    else if (p.type === 'photo') ctl = select({ label: p.label, options: (extra.photos || []).map((ph, i) => ({ value: ph.id, label: `${i + 1}. ${ph.name}` })), value: v, onChange: (x) => set(p.key, x) });
+    else if (p.type === 'palette') ctl = select({ label: p.label, options: (extra.palettes || []).map((pl) => ({ value: pl.id, label: pl.name })), value: v, onChange: (x) => set(p.key, x) });
+    else if (p.options) ctl = select({ label: p.label, options: p.options, value: v, onChange: (x) => set(p.key, x) });
     else {
       ctl = slider({ label: p.label, min: p.min, max: p.max, step: p.step, value: v, onInput: (x) => onChange(p.key, x, false), onChange: (x) => onChange(p.key, x, true) });
       ctl.input.dataset.def = p.value;

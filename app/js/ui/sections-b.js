@@ -11,7 +11,7 @@ import { EQUALIZERS, EQ_PARAMS, EQ_BY_ID } from '../studios/equalizers.js';
 import { PHOTO_CLIP_PARAMS } from '../studios/photos.js';
 import { TRANSITIONS, TRANSITION_PARAMS } from '../studios/transitions.js';
 import { EFFECTS, EFFECT_PARAMS, LIGHTING_PARAMS } from '../studios/effects.js';
-import { PALETTE_PRESETS, PALETTE_PARAMS, allPalettes } from '../studios/palettes.js';
+import { PALETTE_PRESETS, PALETTE_PARAMS, PROJECT_PALETTE, allPalettes, applyProjectPalette, choosePalette, followsProject, isDirectorLight } from '../studios/palettes.js';
 import { EXPORT_PRESETS, RESOLUTIONS, QUALITIES, DURATIONS, STARTS, ENCODERS, outputSize, bitrateFor, exportRange, pickEncoder } from '../export/Exporter.js';
 import { clipLabel } from '../timeline/TimelineView.js';
 import { isIOS, shareVideo } from '../export/mobile.js';
@@ -149,7 +149,7 @@ export function renderTimeline(app, body) {
     body.append(select({ label: 'Tipo', options: list.map((x) => ({ value: x.id, label: x.label })), value: c.type, onChange: (v) => { app.store.commit('Cambiar tipo', () => { c.type = v; c.params = { ...(byId[v].defaults || {}) }; }); app.renderSection(); } }));
     body.append(group('Parámetros', true, paramsForm(schema, withDefaults(schema, { ...(byId[c.type]?.defaults || {}), ...c.params }), onP)));
   } else if (track === 'photos') {
-    body.append(group('Foto, efecto y movimiento', true, paramsForm(PHOTO_CLIP_PARAMS, withDefaults(PHOTO_CLIP_PARAMS, c.params), (k, v, f) => { onP(k, v, f); if (k === 'photoId' && f) app.store.commit('Cambiar foto', () => { c.params.photoId = v; }); }, { photos: p.photos })),
+    body.append(group('Foto, efecto y movimiento', true, paramsForm(PHOTO_CLIP_PARAMS, withDefaults(PHOTO_CLIP_PARAMS, c.params), onP, { photos: p.photos })),
       btnRow(button('Editar la foto en el estudio', () => { app.store.select({ photoId: c.params.photoId }); app.go('photos'); })));
   } else if (track === 'transitions') {
     body.append(select({ label: 'Transición', options: TRANSITIONS.map((x) => ({ value: x.id, label: x.label })), value: c.type, onChange: (v) => app.store.commit('Tipo de transición', () => { c.type = v; }) }));
@@ -158,7 +158,9 @@ export function renderTimeline(app, body) {
     body.append(select({ label: 'Efecto', options: EFFECTS.map((x) => ({ value: x.id, label: x.label })), value: c.type, onChange: (v) => { app.store.commit('Tipo de efecto', () => { c.type = v; }); app.renderSection(); } }));
     body.append(group('Parámetros', true, paramsForm(EFFECT_PARAMS, withDefaults(EFFECT_PARAMS, c.params), onP, { skip: c.type === 'filter' ? ['sync', 'rate'] : ['filter'] })));
   } else if (track === 'lighting') {
-    body.append(group('Iluminación', true, paramsForm(LIGHTING_PARAMS, withDefaults(LIGHTING_PARAMS, c.params), onP, { palettes: allPalettes(p) })));
+    const lp = withDefaults(LIGHTING_PARAMS, c.params);
+    if (followsProject(p, c)) lp.palette = PROJECT_PALETTE;
+    body.append(group('Iluminación', true, paramsForm(LIGHTING_PARAMS, lp, onP, { palettes: [{ id: PROJECT_PALETTE, name: 'La del proyecto (panel Paletas)' }, ...allPalettes(p)] })));
   }
 }
 
@@ -168,13 +170,18 @@ export function renderPalettes(app, body) {
   const grid = el('div', { class: 'cards' });
   for (const pr of allPalettes(p)) {
     const custom = !PALETTE_PRESETS.includes(pr);
-    grid.append(el('button', { class: 'card' + (pal.id === pr.id ? ' active' : ''), onclick: () => { app.store.commit('Paleta ' + pr.name, (pp) => { pp.palette.id = pr.id; pp.palette.colors = [...pr.colors]; }); app.renderSection(); } },
+    grid.append(el('button', { class: 'card' + (pal.id === pr.id ? ' active' : ''), onclick: () => { app.store.commit('Paleta ' + pr.name, (pp) => choosePalette(pp, pr.id, pr.colors)); app.renderSection(); } },
       el('div', { class: 'swatch' }, ...pr.colors.map((c) => el('i', { style: { background: c } }))), pr.name, custom ? el('small', {}, 'personalizada') : null));
   }
-  body.append(group('Paletas de tres colores', true, grid));
+  const own = p.timeline.tracks.lighting.filter((c) => !followsProject(p, c));
+  const bySection = own.some(isDirectorLight), manual = own.filter((c) => !isDirectorLight(c)).length;
+  body.append(group('Paletas de tres colores', true,
+    bySection ? note('Ahora el Auto Director usa una paleta distinta en cada sección. Toca una para aplicarla a todo el vídeo (se puede deshacer).') : null,
+    grid,
+    manual ? hint(`${manual} clip(s) de luz añadidos por ti mantienen su propia paleta mientras están activos. Se cambia en Línea de tiempo → Iluminación.`) : null));
   const edit = el('div');
-  pal.colors.forEach((c, i) => edit.append(color({ label: `Color ${i + 1}`, value: c, onInput: (v) => app.store.live((pp) => { pp.palette.colors[i] = v; pp.palette.id = 'custom-edit'; }), onChange: () => app.store.settle('Color de paleta') })));
-  edit.append(paramsForm(PALETTE_PARAMS, withDefaults(PALETTE_PARAMS, pal), (k, v, final) => { if (final) return app.store.settle('Ajuste de paleta'); app.store.live((pp) => { pp.palette[k] = v; }); }));
+  pal.colors.forEach((c, i) => edit.append(color({ label: `Color ${i + 1}`, value: c, onInput: (v) => { app.store.live((pp) => choosePalette(pp, 'custom-edit', pp.palette.colors.map((x, j) => (j === i ? v : x)))); edit.querySelector('input[type=checkbox]').checked = false; }, onChange: () => app.store.settle('Color de paleta') })));
+  edit.append(paramsForm(PALETTE_PARAMS, withDefaults(PALETTE_PARAMS, pal), (k, v, final) => { if (final) return app.store.settle('Ajuste de paleta'); app.store.live((pp) => { pp.palette[k] = v; if (k === 'auto' && v) applyProjectPalette(pp); }); }));
   body.append(group('Editar paleta actual', true, edit));
   body.append(btnRow(
     button('💾 Guardar como paleta personalizada', async () => {

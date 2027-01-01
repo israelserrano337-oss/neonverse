@@ -8,6 +8,7 @@ import { EQ_BY_ID } from '../studios/equalizers.js';
 import { TRANSITION_BY_ID } from '../studios/transitions.js';
 import { EFFECT_BY_ID } from '../studios/effects.js';
 import { FILTER_LABELS } from '../studios/photos.js';
+import { followsProject } from '../studios/palettes.js';
 import { formatTime } from '../core/util.js';
 import { SECTION_NAMES } from '../director/AutoDirector.js';
 
@@ -25,7 +26,7 @@ export function clipLabel(c, project) {
     case 'equalizers': return 'Ecualizador ' + (EQ_BY_ID[c.type]?.label || c.type);
     case 'transitions': return TRANSITION_BY_ID[c.type]?.label || c.type;
     case 'effects': return c.type === 'filter' ? `Filtro ${FILTER_LABELS[c.params?.filter] || ''}` : EFFECT_BY_ID[c.type]?.label || c.type;
-    case 'lighting': return `Luz · ${c.params?.palette || ''}`;
+    case 'lighting': return `Luz · ${followsProject(project, c) ? 'paleta del proyecto' : c.params.palette}`;
     case 'photos': { const ph = project.photos.find((p) => p.id === c.params?.photoId); return ph ? ph.name : 'Foto'; }
     default: return c.type;
   }

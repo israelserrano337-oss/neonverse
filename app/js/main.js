@@ -24,6 +24,7 @@ import { EQUALIZERS } from './studios/equalizers.js';
 import { PHOTO_SETTINGS, PHOTO_CLIP_PARAMS } from './studios/photos.js';
 import { TRANSITION_PARAMS } from './studios/transitions.js';
 import { EFFECT_PARAMS, LIGHTING_PARAMS } from './studios/effects.js';
+import { isDirectorFilter } from './studios/palettes.js';
 import { toast, modal, el, icon } from './ui/controls.js';
 import { SECTIONS } from './ui/sections.js';
 
@@ -608,7 +609,9 @@ class App {
     const pauseBS = !!(p.beatSync?.enabled && p.photos.length && r.tracks.photos.length);
     this.store.commit(label, (pp) => {
       for (const t of TRACKS) {
-        if (onlySceneId && t === 'lighting') continue; // regenerar una escena no cambia las paletas del resto del vídeo
+        // Regenerar una escena no cambia los colores del resto del vídeo: se conservan las luces y los filtros por sección
+        if (onlySceneId && t === 'lighting') continue;
+        if (onlySceneId && t === 'effects') { pp.timeline.tracks[t] = [...pp.timeline.tracks[t].filter(isDirectorFilter), ...r.tracks[t].filter((c) => !isDirectorFilter(c))]; continue; }
         pp.timeline.tracks[t] = r.tracks[t];
       }
       pp.director.scenes = r.scenes;

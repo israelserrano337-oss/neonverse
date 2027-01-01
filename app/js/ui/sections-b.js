@@ -11,7 +11,7 @@ import { EQUALIZERS, EQ_PARAMS, EQ_BY_ID } from '../studios/equalizers.js';
 import { PHOTO_CLIP_PARAMS } from '../studios/photos.js';
 import { TRANSITIONS, TRANSITION_PARAMS } from '../studios/transitions.js';
 import { EFFECTS, EFFECT_PARAMS, LIGHTING_PARAMS } from '../studios/effects.js';
-import { PALETTE_PRESETS, PALETTE_PARAMS, PROJECT_PALETTE, allPalettes, applyProjectPalette, choosePalette, followsProject, isDirectorLight } from '../studios/palettes.js';
+import { PALETTE_PRESETS, PALETTE_PARAMS, PROJECT_PALETTE, allPalettes, applyProjectPalette, choosePalette, followsProject, isDirectorLight, isDirectorTint } from '../studios/palettes.js';
 import { EXPORT_PRESETS, RESOLUTIONS, QUALITIES, DURATIONS, STARTS, ENCODERS, outputSize, bitrateFor, exportRange, pickEncoder } from '../export/Exporter.js';
 import { clipLabel } from '../timeline/TimelineView.js';
 import { isIOS, shareVideo } from '../export/mobile.js';
@@ -174,9 +174,9 @@ export function renderPalettes(app, body) {
       el('div', { class: 'swatch' }, ...pr.colors.map((c) => el('i', { style: { background: c } }))), pr.name, custom ? el('small', {}, 'personalizada') : null));
   }
   const own = p.timeline.tracks.lighting.filter((c) => !followsProject(p, c));
-  const bySection = own.some(isDirectorLight), manual = own.filter((c) => !isDirectorLight(c)).length;
+  const byDirector = own.some(isDirectorLight) || p.timeline.tracks.effects.some(isDirectorTint), manual = own.filter((c) => !isDirectorLight(c)).length;
   body.append(group('Paletas de tres colores', true,
-    bySection ? note('Ahora el Auto Director usa una paleta distinta en cada sección. Toca una para aplicarla a todo el vídeo (se puede deshacer).') : null,
+    byDirector ? note('Ahora los colores los pone el Auto Director: una paleta por sección y filtros que tiñen la imagen. Toca una paleta para que mande en todo el vídeo (se puede deshacer).') : null,
     grid,
     manual ? hint(`${manual} clip(s) de luz añadidos por ti mantienen su propia paleta mientras están activos. Se cambia en Línea de tiempo → Iluminación.`) : null));
   const edit = el('div');

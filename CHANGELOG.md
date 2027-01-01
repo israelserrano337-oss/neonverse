@@ -1,5 +1,9 @@
 # Cambios
 
+## 2.11.2 — 01-01-2027
+- **La paleta elegida ya no queda teñida por los filtros del Auto Director.** Al elegir una paleta se quitan sus filtros que cambian el color (Cyberpunk, Synthwave, Electric Blue, Ultraviolet y Thermal Vision); con «Synthwave» solo quedaba un 33 % de los colores elegidos. Se mantienen los de brillo y contraste y los filtros que añades tú. Se puede deshacer, y al generar el vídeo de nuevo vuelven.
+- Regenerar una sola escena conserva también los filtros de cada sección tal como estén.
+
 ## 2.11.1 — 01-01-2027
 - **Corregido: la paleta elegida no se aplicaba al vídeo generado.** El Auto Director crea clips de luz con su propia paleta en cada sección, que cubren todo el vídeo y tapaban la del panel Paletas. Ahora, al tocar una paleta, editar un color o activar «Cambio automático», se aplica a todo el vídeo (se puede deshacer). Los clips de luz que añades tú conservan la suya, y cada clip de luz puede elegir «La del proyecto». Al generar el vídeo de nuevo vuelven las paletas por sección.
 - **Corregido: las listas y los interruptores no guardaban lo elegido** en Paletas (Degradado, Dirección, Cambio automático) ni al editar clips, fotos y transiciones.

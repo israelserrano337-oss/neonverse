@@ -39,6 +39,18 @@ test('Un color editado a mano también se aplica, y deshacer recupera las paleta
   assert.deepEqual(s.project.timeline.tracks.lighting.map((c) => c.params.palette), before);
 });
 
+test('Elegir paleta quita los filtros del Auto Director que la tiñen, no los demás ni los del usuario', () => {
+  const s = new Store(generated()); // perfil Cyberpunk: filtros «cyberpunk» y «chromatic»
+  const fx = () => s.project.timeline.tracks.effects.filter((c) => c.type === 'filter').map((c) => c.params.filter).sort();
+  addClip(s.project, 'effects', { type: 'filter', start: 2, dur: 4, params: { filter: 'synthwave', amount: 0.5 } });
+  const before = fx();
+  assert.ok(before.includes('cyberpunk') && before.includes('chromatic'));
+  s.commit('Paleta', (p) => choose(p, 'toxic'));
+  assert.deepEqual(fx(), before.filter((f) => f !== 'cyberpunk'));
+  s.undo();
+  assert.deepEqual(fx(), before);
+});
+
 test('Los clips de luz añadidos por el usuario conservan su paleta', () => {
   const p = generated();
   addClip(p, 'lighting', { type: 'light', start: 5, dur: 5, params: { palette: 'gold' } });

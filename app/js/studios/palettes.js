@@ -38,9 +38,22 @@ export const PROJECT_PALETTE = 'project';
 /** Clips de luz del Auto Director (uno por sección). Los que añade el usuario conservan siempre su propia paleta. */
 export const isDirectorLight = (c) => /^L\d+_/.test(c.id);
 export const followsProject = (project, c) => !allPalettes(project).some((x) => x.id === c.params?.palette);
-/** Hace que las luces del Auto Director usen la paleta del proyecto: lo elegido en el panel Paletas vale para todo el vídeo. */
+/** Filtros de color del Auto Director (uno por sección, en la pista Efectos). */
+export const isDirectorFilter = (c) => c.type === 'filter' && /^F\d+_/.test(c.id);
+/**
+ * Filtros que sustituyen los colores de la imagen por los suyos (medido: con «Synthwave» solo quedaba un 33 % de la paleta).
+ * No están los de brillo y contraste, ni «Plasma», que colorea con la propia paleta.
+ */
+export const TINT_FILTERS = ['cyberpunk', 'synthwave', 'electricBlue', 'ultraviolet', 'thermal'];
+export const isDirectorTint = (c) => isDirectorFilter(c) && TINT_FILTERS.includes(c.params?.filter);
+/**
+ * Lo elegido en el panel Paletas vale para todo el vídeo: las luces del Auto Director usan la paleta del proyecto
+ * y se quitan sus filtros que la teñirían. Las luces y los filtros añadidos por el usuario no se tocan.
+ */
 export function applyProjectPalette(project) {
-  for (const c of project.timeline.tracks.lighting) if (isDirectorLight(c)) c.params = { ...c.params, palette: PROJECT_PALETTE };
+  const tr = project.timeline.tracks;
+  for (const c of tr.lighting) if (isDirectorLight(c)) c.params = { ...c.params, palette: PROJECT_PALETTE };
+  tr.effects = tr.effects.filter((c) => !isDirectorTint(c));
 }
 /** Elegir una paleta o un color: vale para todo el vídeo y apaga el cambio automático (que, si no, la taparía). */
 export function choosePalette(project, id, colors) {

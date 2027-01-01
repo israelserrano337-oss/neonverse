@@ -47,7 +47,7 @@ JS = """async ({ items, t0, secs }) => {
 ITEMS = [('tunnels', x) for x in ['rings', 'hexagons', 'spiral', 'cubes', 'laser', 'plasma', 'particles', 'portals', 'metal']] + \
         [('equalizers', x) for x in ['reactor', 'pulsar', 'vortex', 'matrix']] + \
         [('meshes', x) for x in ['wavy', 'holographic', 'neural', 'electric', 'wavesurface', 'geometric']] + \
-        [('particles', x) for x in ['stardust', 'orbit', 'sparks', 'fluid', 'smoke']] + [('photos', 'foto')]
+        [('particles', x) for x in ['stardust', 'orbit', 'sparks', 'fluid', 'smoke', 'metal']] + [('photos', 'foto')]
 async def main():
     only = sys.argv[1] if len(sys.argv) > 1 else None
     items = [{'track': t, 'id': i} for t, i in ITEMS if not only or only in (t, i)]

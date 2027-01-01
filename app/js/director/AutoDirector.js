@@ -5,14 +5,14 @@ import { PROFILE_BY_ID, PROFILES } from './profiles.js';
 import { TUNNEL_BY_ID } from '../studios/tunnels.js';
 import { MESH_BY_ID } from '../studios/meshes.js';
 
-// Fluido y humo: cada cuántas escenas con partículas pueden ser el protagonista, según el perfil
+// Fluido, humo y metal: cada cuántas escenas con partículas pueden ser el protagonista, según el perfil
 const FLOW = {
-  cyberpunk: { amount: 0.3, fluid: 2, smoke: 1 }, 'techno-underground': { amount: 0.35, fluid: 1, smoke: 2 }, 'hard-techno': { amount: 0.3, fluid: 2, smoke: 1 },
-  industrial: { amount: 0.3, fluid: 1, smoke: 3 }, psytrance: { amount: 0.5, fluid: 3, smoke: 2 }, trance: { amount: 0.45, fluid: 2, smoke: 2 }, synthwave: { amount: 0.2, fluid: 1, smoke: 1 },
-  'dark-energy': { amount: 0.45, fluid: 1, smoke: 3 }, 'electric-dreams': { amount: 0.45, fluid: 2, smoke: 2 }, 'neon-festival': { amount: 0.45, fluid: 3, smoke: 1 }, cosmic: { amount: 0.45, fluid: 2, smoke: 3 },
-  apocalypse: { amount: 0.35, fluid: 1, smoke: 3 }, 'plasma-dimension': { amount: 0.5, fluid: 2, smoke: 3 }, 'holographic-world': { amount: 0.35, fluid: 2, smoke: 2 }, 'future-rave': { amount: 0.45, fluid: 3, smoke: 1 },
+  cyberpunk: { amount: 0.3, fluid: 2, smoke: 1, metal: 2 }, 'techno-underground': { amount: 0.35, fluid: 1, smoke: 2, metal: 1 }, 'hard-techno': { amount: 0.3, fluid: 2, smoke: 1, metal: 2 },
+  industrial: { amount: 0.3, fluid: 1, smoke: 3, metal: 3 }, psytrance: { amount: 0.5, fluid: 3, smoke: 2, metal: 2 }, trance: { amount: 0.45, fluid: 2, smoke: 2, metal: 1 }, synthwave: { amount: 0.2, fluid: 1, smoke: 1, metal: 1 },
+  'dark-energy': { amount: 0.45, fluid: 1, smoke: 3, metal: 1 }, 'electric-dreams': { amount: 0.45, fluid: 2, smoke: 2, metal: 2 }, 'neon-festival': { amount: 0.45, fluid: 3, smoke: 1, metal: 2 }, cosmic: { amount: 0.45, fluid: 2, smoke: 3, metal: 1 },
+  apocalypse: { amount: 0.35, fluid: 1, smoke: 3, metal: 1 }, 'plasma-dimension': { amount: 0.5, fluid: 2, smoke: 3, metal: 2 }, 'holographic-world': { amount: 0.35, fluid: 2, smoke: 2, metal: 3 }, 'future-rave': { amount: 0.45, fluid: 3, smoke: 1, metal: 2 },
 };
-const isFlow = (c) => c.type === 'fluid' || c.type === 'smoke';
+const isFlow = (c) => c.type === 'fluid' || c.type === 'smoke' || c.type === 'metal';
 const LIGHT_OVERLAYS = ['particles', 'lightlines', 'laser', 'rings', 'spiral'];
 // Ecualizadores preferidos por perfil
 const EQ_WEIGHTS = {
@@ -115,9 +115,9 @@ export function generate(o) {
     }
     return out;
   };
-  // Fluido y humo llevan su propio azar: las escenas donde no salen quedan como antes con la misma semilla.
+  // Fluido, humo y metal llevan su propio azar: las escenas donde no salen quedan como antes con la misma semilla.
   // Una escena (un drop si lo hay, si no la de más energía) lo lleva siempre, para que esté en todos los vídeos.
-  const flow = FLOW[profile.id] || { amount: 0.35, fluid: 1, smoke: 1 };
+  const flow = FLOW[profile.id] || { amount: 0.35, fluid: 1, smoke: 1, metal: 1 };
   const flowRng = createRNG(hashInt(seed ^ 0x0f1d0));
   // Las ráfagas siguen lo que suena: en un trozo casi en silencio no se vería nada
   const loud = scenes.map((s) => { if (!analysis.level) return 1; let m = 0; for (let j = 1; j < 8; j++) m += analysis.level(trim + s.start + (s.end - s.start) * j / 8) / 7; return m; });
@@ -199,10 +199,10 @@ export function generate(o) {
       recent.particles.push(pType);
       push('particles', pType, sc.start, len, { density: +lerp(0.4, 1.6, C.particles).toFixed(3), speed: +(profile.speed * lerp(0.6, 1.3, e)).toFixed(3), react: tParams.react, glow: +(1.1 * profile.glow).toFixed(3), colorShift: +rng.next().toFixed(3) });
     }
-    // Fluido de partículas o humo de neón, en lugar de las partículas de la escena (nunca en dos escenas seguidas)
+    // Fluido de partículas, humo de neón o metal líquido, en lugar de las partículas de la escena (nunca en dos escenas seguidas)
     {
       const fr = createRNG(hashInt(sceneSeed ^ 0x5e0f)), mine = out.particles.find((c) => c.sceneId === sceneId);
-      const roll = fr.chance(flow.amount), kind = weightedPick(fr, { fluid: flow.fluid, smoke: flow.smoke });
+      const roll = fr.chance(flow.amount), kind = weightedPick(fr, { fluid: flow.fluid, smoke: flow.smoke, metal: flow.metal });
       if ((i === flowStar && !o.onlySceneId) || (mine && roll && C.particles >= 0.05 && !hasEq && i > flowLast + 1 && i !== flowStar - 1 && len > 2 && loud[i] >= 0.35)) {
         flowLast = i;
         if (mine) out.particles.splice(out.particles.indexOf(mine), 1);
@@ -278,8 +278,8 @@ export function generate(o) {
     if (out.photos.some((c) => c.sceneId === sceneId && c.params.blend === 'back' && (!c.params.frame || c.params.frame === 'none'))) {
       for (const c of out.tunnels) if (c.sceneId === sceneId) { c.params.opacity = +((c.params.opacity ?? 0.9) * 0.7).toFixed(3); c.params.glow = +((c.params.glow ?? 1.2) * 0.85).toFixed(3); }
     }
-    // Fluido o humo sobre fotos o ecualizador: más transparente, para no tapar las caras ni las barras
-    if (hasEq || out.photos.some((c) => c.sceneId === sceneId)) for (const c of out.particles) if (c.sceneId === sceneId && isFlow(c)) c.params.opacity = 0.6;
+    // Sobre fotos o ecualizador: más transparente, para no tapar las caras ni las barras. El metal taparía igual: ahí sale humo
+    if (hasEq || out.photos.some((c) => c.sceneId === sceneId)) for (const c of out.particles) if (c.sceneId === sceneId && isFlow(c)) { c.params.opacity = 0.6; if (c.type === 'metal') c.type = 'smoke'; }
     // Túnel disperso (líneas, láser, partículas) sin nada más: la pantalla queda casi negra. Se añade una capa de partículas.
     const alone = !['equalizers', 'meshes', 'particles', 'photos'].some((tr) => out[tr].some((c) => c.sceneId === sceneId)) && out.tunnels.filter((c) => c.sceneId === sceneId).length < 2;
     if (alone && ['lightlines', 'laser', 'particles'].includes(tType)) {

@@ -9,7 +9,7 @@ import { generate } from '../app/js/director/AutoDirector.js';
 import { PROFILES } from '../app/js/director/profiles.js';
 import { newProject } from '../app/js/core/store.js';
 import { seedStudio, keepChosen } from '../app/js/timeline/model.js';
-import { missingStrip } from '../app/js/ui/viewport.js';
+import { missingStrip, topHaze } from '../app/js/ui/viewport.js';
 import { synthTrack } from './helpers.mjs';
 
 const music = (a) => ({ key: 'x', beats: a.beatGrid(), level: (t) => a.level(t) });
@@ -48,14 +48,14 @@ test('sin canción también hay ráfagas, aunque el reloj del estudio pase del f
 });
 
 test('está en el catálogo y sus controles propios no salen en los demás estilos', () => {
-  assert.ok(PARTICLE_BY_ID.fluid && PARTICLE_BY_ID.smoke);
-  for (const p of FLUID_PARAMS) { assert.deepEqual(p.only, ['fluid', 'smoke']); assert.ok(PARTICLE_PARAMS.includes(p)); }
+  assert.ok(PARTICLE_BY_ID.fluid && PARTICLE_BY_ID.smoke && PARTICLE_BY_ID.metal);
+  for (const p of FLUID_PARAMS) { assert.deepEqual(p.only, ['fluid', 'smoke', 'metal']); assert.ok(PARTICLE_PARAMS.includes(p)); }
 });
 
-const flows = (tracks) => tracks.particles.filter((c) => c.type === 'fluid' || c.type === 'smoke');
+const flows = (tracks) => tracks.particles.filter((c) => ['fluid', 'smoke', 'metal'].includes(c.type));
 const direct = (profileId, seed, controls = {}, project = newProject(), extra = {}) => generate({ project, analysis: song, duration: 30, profileId, seed, controls: { ...newProject().director.controls, ...controls }, ...extra });
 
-test('el Auto Director usa fluido o humo en todos los perfiles, nunca en dos escenas seguidas', () => {
+test('el Auto Director usa fluido, humo o metal en todos los perfiles, nunca en dos escenas seguidas', () => {
   const seen = new Set();
   for (const pr of PROFILES) for (let seed = 1; seed <= 12; seed++) {
     const { tracks, scenes } = direct(pr.id, seed), f = flows(tracks);
@@ -64,7 +64,7 @@ test('el Auto Director usa fluido o humo en todos los perfiles, nunca en dos esc
     for (let i = 1; i < at.length; i++) assert.ok(at[i] - at[i - 1] > 1, `${pr.id} ${seed}: escenas ${at}`);
     for (const c of f) { seen.add(c.type); assert.equal(tracks.particles.filter((x) => x.sceneId === c.sceneId).length, 1); }
   }
-  assert.equal(seen.size, 2);
+  assert.equal(seen.size, 3);
 });
 
 test('con la densidad de partículas a cero, el Auto Director no pone fluido', () => {
@@ -99,4 +99,22 @@ test('franja del iPhone: solo con la app instalada, en vertical y cuando falta j
   assert.equal(missingStrip({ ...v, standalone: false }), 0);
   assert.equal(missingStrip({ ...v, portrait: false }), 0);
   assert.equal(missingStrip({ ...v, safeTop: 0 }), 0); // la página ya empieza debajo de la barra: no falta nada
+});
+
+test('barra de arriba: solo se baja en la app instalada del iPhone con iOS 26, en vertical y con la página detrás de la barra de estado', () => {
+  const v = { ios: true, glass: true, portrait: true, safeTop: 59 };
+  assert.equal(topHaze(v), true);
+  for (const k of ['ios', 'glass', 'portrait']) assert.equal(topHaze({ ...v, [k]: false }), false, k);
+  assert.equal(topHaze({ ...v, safeTop: 0 }), false); // instalación nueva: iOS ya pinta la barra lisa
+});
+
+test('el Auto Director no pone metal sobre fotos', () => {
+  const p = newProject();
+  for (let i = 0; i < 4; i++) p.photos.push({ id: 'f' + i, name: 'f' + i, w: 1080, h: 1920 });
+  let over = 0;
+  for (const pr of PROFILES) for (let seed = 1; seed <= 6; seed++) {
+    const { tracks } = direct(pr.id, seed, {}, p);
+    for (const c of flows(tracks)) if (tracks.photos.some((x) => x.sceneId === c.sceneId)) { over++; assert.notEqual(c.type, 'metal'); assert.equal(c.params.opacity, 0.6); }
+  }
+  assert.ok(over > 0);
 });

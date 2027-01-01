@@ -1,5 +1,11 @@
 # Cambios
 
+## 2.14.0 — 01-01-2027
+- **Nueva visual «Metal líquido»** (Mallas → Partículas): la misma corriente que el fluido y el humo, pero como cromo que refleja los colores de la paleta. Es opaco, así que destaca también sobre fotos claras. «Dispersión» le da más o menos ondas.
+- **Humo de neón más claro**, sobre todo en las partes flojas de la canción y en los azules y violetas.
+- **El Auto Director también usa el metal líquido**, menos sobre fotos y ecualizadores, donde taparía lo que hay debajo.
+- **iPhone: barra de arriba nítida.** iOS 26 difumina lo que queda justo bajo la barra de estado. Los botones bajan 18 puntos, hasta donde ya se leen bien. En instalaciones nuevas no hace falta: se ha quitado la etiqueta que lo provocaba y la página empieza debajo de la barra de estado (iOS la lee al añadir la app a la pantalla de inicio, así que las instalaciones que ya existen siguen igual).
+
 ## 2.13.0 — 01-01-2027
 - **Nueva visual «Humo de neón»** (Mallas → Partículas): la misma corriente que el fluido, pero en tinta suave con volumen y bordes encendidos. Sirve sola o encima de las fotos. «Dispersión» decide cuánto se deshilacha.
 - **El Auto Director usa el fluido y el humo**: al menos en una escena de cada vídeo, donde la música suena fuerte, y nunca en dos seguidas. El túnel y la malla quedan de fondo; sobre fotos y ecualizadores va más transparente. Con «Densidad de partículas» a cero no salen.

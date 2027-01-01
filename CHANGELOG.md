@@ -1,5 +1,9 @@
 # Cambios
 
+## 2.15.0 — 01-01-2027
+- **iPhone: vista previa despejada.** Las etiquetas (sección, BPM y FPS) son ahora texto pequeño sin recuadros: en vertical ocupan el 9 % de la imagen en lugar del 46 %. «ESTUDIO» y la resolución ya no salen en el móvil.
+- **Toca la imagen para quitar las etiquetas**, y otra vez para que vuelvan; también en el ordenador. Se recuerda al abrir de nuevo. Los avisos de trabajo («ANALIZANDO…», «LEYENDO TRAMO…») se ven siempre.
+
 ## 2.14.0 — 01-01-2027
 - **Nueva visual «Metal líquido»** (Mallas → Partículas): la misma corriente que el fluido y el humo, pero como cromo que refleja los colores de la paleta. Es opaco, así que destaca también sobre fotos claras. «Dispersión» le da más o menos ondas.
 - **Humo de neón más claro**, sobre todo en las partes flojas de la canción y en los azules y violetas.

@@ -41,7 +41,7 @@ const formatLong = (x) => { x = Math.max(0, Math.floor(x)); const h = Math.floor
 
 class App {
   constructor() {
-    this.prefs = Object.assign({ startup: 'ask', quality: null, previewScale: 1, fpsCap: 0, particleMul: 1, maxPhoto: 0, followPlayhead: true, autosave: true }, JSON.parse(localStorage.getItem(PREFS_KEY) || '{}'));
+    this.prefs = Object.assign({ startup: 'ask', quality: null, previewScale: 1, fpsCap: 0, particleMul: 1, maxPhoto: 0, followPlayhead: true, autosave: true, hud: true }, JSON.parse(localStorage.getItem(PREFS_KEY) || '{}'));
     this.store = new Store(newProject());
     this.media = new MediaStore();
     this.player = new Player();
@@ -108,12 +108,30 @@ class App {
   setupMobile() {
     this.phone = window.matchMedia('(max-width: 860px)').matches;
     watchViewport();
+    this.setupHud();
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
     try { navigator.storage?.persist?.(); } catch {}
     if (this.phone) document.getElementById('timeline-dock').classList.add('collapsed');
     if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Sin modo sin conexión', e));
     // al volver a la app tras bloquear el iPhone, el contexto de audio puede quedar suspendido
     document.addEventListener('visibilitychange', () => { if (!document.hidden && this.player.playing) audioContext().resume?.(); });
+  }
+
+  /** Etiquetas sobre la vista previa: tocar la imagen las quita o las devuelve, y se recuerda. */
+  setupHud() {
+    const hud = document.getElementById('hud');
+    const apply = () => hud.classList.toggle('off', !this.prefs.hud);
+    document.getElementById('stage-frame').addEventListener('click', () => {
+      this.prefs.hud = !this.prefs.hud;
+      if (!this.prefs.hud && !this.prefs.hudTip) { this.prefs.hudTip = true; toast('Etiquetas ocultas. Toca la imagen para volver a verlas.'); }
+      this.savePrefs(); apply();
+    });
+    apply();
+  }
+  /** Aviso de trabajo en curso sobre la vista previa ('' = terminado). Se ve aunque las etiquetas estén ocultas. */
+  hudNotice(text) {
+    const s = document.getElementById('hud-section');
+    s.textContent = text; s.classList.toggle('busy', !!text);
   }
 
   // ---------------------------------------------------------------- calidad
@@ -292,9 +310,10 @@ class App {
     if (!this._uiN || ++this._uiN > 6) {
       this._uiN = 1;
       document.getElementById('time-now').textContent = formatTime(t, true);
-      document.getElementById('hud-fps').textContent = rendered ? `${Math.round(this._fpsAcc)} FPS · ${this.pw}×${this.ph}` : '';
+      document.getElementById('hud-fps').textContent = rendered ? `${Math.round(this._fpsAcc)} FPS${this.phone ? '' : ` · ${this.pw}×${this.ph}`}` : '';
       const a = this.audioFor(t)('lighting');
-      document.getElementById('hud-section').textContent = this.analysis.synthetic ? '' : (this.store.project.audio ? a.section.toUpperCase() : '');
+      const section = document.getElementById('hud-section');
+      if (!section.classList.contains('busy')) section.textContent = this.analysis.synthetic ? '' : (this.store.project.audio ? a.section.toUpperCase() : '');
       document.getElementById('hud-bpm').textContent = this.store.project.audio ? `${this.analysis.bpm} BPM` : '';
       this.sectionTick?.(t, a);
     }
@@ -356,8 +375,7 @@ class App {
         this.autosave();
         const pick = await this.pickSegment(file, total, lim, suggestStart);
         if (!pick) return;
-        const hud = document.getElementById('hud-section');
-        decoded = await CrashGuard.run('segment', `${file.name} ${formatTime(pick.start)}`, async () => { const t0 = performance.now(); const r = await extractSegment(file, pick.start, pick.dur, (p) => { hud.textContent = `LEYENDO TRAMO ${Math.round(p * 100)}%`; }); console.log(`[tramo] ${r.method} · ${(performance.now() - t0).toFixed(0)} ms · ${r.buffer.duration.toFixed(2)} s`); return r.buffer; });
+        decoded = await CrashGuard.run('segment', `${file.name} ${formatTime(pick.start)}`, async () => { const t0 = performance.now(); const r = await extractSegment(file, pick.start, pick.dur, (p) => this.hudNotice(`LEYENDO TRAMO ${Math.round(p * 100)}%`)); console.log(`[tramo] ${r.method} · ${(performance.now() - t0).toFixed(0)} ms · ${r.buffer.duration.toFixed(2)} s`); return r.buffer; });
         const base = file.name.replace(/\.[^.]+$/, '');
         name = `${base} (${formatLong(pick.start)}–${formatLong(pick.start + pick.dur)}).wav`;
         store = encodeWav(decoded);
@@ -378,6 +396,7 @@ class App {
       if (old?.mediaId && old.mediaId !== mediaId) this.media.remove(old.mediaId);
       toast(`Música lista: ${this.analysis.bpm} BPM · ${this.analysis.sections.length} secciones`);
     } catch (e) { console.error(e); toast(e.message || 'No se pudo cargar la música', true, 5000); }
+    finally { this.hudNotice(''); }
   }
   /** Selector de tramo para canciones largas: se escucha en streaming (sin cargar la mezcla en memoria). */
   async pickSegment(file, total, lim, suggestStart = 0) {
@@ -412,9 +431,10 @@ class App {
     this.audioBuffer = decoded;
     this.player.setBuffer(decoded);
     if (analyze) {
-      document.getElementById('hud-section').textContent = 'ANALIZANDO…';
+      this.hudNotice('ANALIZANDO…');
       const t0 = performance.now();
-      this.analysis = await analyzeBuffer(decoded, (p) => { document.getElementById('hud-section').textContent = `ANALIZANDO ${Math.round(p * 100)}%`; });
+      try { this.analysis = await analyzeBuffer(decoded, (p) => this.hudNotice(`ANALIZANDO ${Math.round(p * 100)}%`)); }
+      finally { this.hudNotice(''); }
       console.log(`[análisis] ${(performance.now() - t0).toFixed(0)} ms · ${this.analysis.bpm} BPM`);
     }
     this.timeline.dirty = true;

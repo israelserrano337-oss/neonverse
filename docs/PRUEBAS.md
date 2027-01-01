@@ -5,6 +5,7 @@
 | Lógica | `npm test` | Análisis (BPM 100–174, tempo a la mitad, golpes alineados, secciones), Auto Director (determinismo por semilla, 15 perfiles válidos, sin huecos, variedad, reparto de fotos, congelar/regenerar), línea de tiempo (cortar, duplicar, carriles), deshacer/rehacer, tamaños de exportación |
 | Interfaz | `python3 qa/smoke.py` | Chrome real: arranque, 14 secciones, carga de música y fotos, Auto Director, reproducción, historial, cero errores de consola |
 | Etiquetas de la vista previa | `python3 qa/hud.py` | iPhone emulado: tapan poco, se quitan y vuelven al tocar la imagen, se recuerda al abrir de nuevo y los avisos de trabajo se ven siempre |
+| Vista previa igual que el vídeo | `python3 qa/preview_match.py` | Fluido, humo y metal: mismo brillo a 180 y a 1080 píxeles de ancho |
 | Seguridad fotosensible | `python3 qa/safety.py [pista|tipo]` | Cada túnel (también a velocidad alta), malla, partícula, transición, efecto y efecto de foto por separado con música real: salto de brillo < 20/255 por fotograma y < 25 en 3 |
 | Vídeo exportado | `python3 qa/brightness.py video.mp4` | Brillo por fotograma de un MP4 real |
 | Exportación navegador | `python3 qa/browser_export.py` | WebCodecs + mp4-muxer, descarga y pistas |

@@ -14,12 +14,17 @@
 // ráfaga: cada tramo se calcula desde cero, a 60 pasos por segundo, y el anterior sigue hasta apagarse. Avanzar
 // cuesta un paso; saltar a otro punto repite como mucho dos tramos. Por eso la vista previa y el vídeo coinciden.
 const Fluido=(()=>{
+const ESCALERA=[68,34,17,9,5];
 const PASOS=60,REJILLA=128,TINTA=256,LADO=200,MAXIMO=LADO*LADO,MANCHAS=8,TRAMOS=5;
 const al=(a,b,c=0)=>{const x=Math.sin(a*127.1+b*311.7+c*74.7)*43758.5453;return x-Math.floor(x);};
 
 // ---------------------------------------------------------------- sombreadores
 const PANTALLA=`#version 300 es
 out vec2 u;void main(){u=vec2(gl_VertexID==1?2.:0.,gl_VertexID==2?2.:0.);gl_Position=vec4(u*2.-1.,0.,1.);}`;
+// Lo mismo, y de paso la luz media de la imagen («media» tiene muy pocos píxeles): sirve para la exposición automática
+const PANTALLAM=`#version 300 es
+precision highp sampler2D;uniform sampler2D md;out vec2 u;flat out vec3 vm;void main(){u=vec2(gl_VertexID==1?2.:0.,gl_VertexID==2?2.:0.);gl_Position=vec4(u*2.-1.,0.,1.);
+ vm=vec3(0);for(int i=0;i<9;i++)vm+=textureLod(md,(vec2(i%3,i/3)+.5)/3.,0.).rgb/9.;}`;
 const CAB=`#version 300 es
 precision highp float;precision highp int;precision highp sampler2D;in vec2 u;out vec4 o;`;
 // Velocidad en lados cortos por segundo. uE la pasa a coordenadas de textura (0 a 1).
@@ -29,6 +34,13 @@ const AZAR=`float az(float a,float b){return fract(sin(a*12.9898+b*78.233)*43758
 vec2 casa(float i,float v){float h=floor(i/64.),l=i-h*64.;return fract(vec2(.5)+fract(l*vec2(.7548776662,.5698402910))+fract(h*vec2(.3121706368,.4697786240))+vec2(az(v,3.1),az(v,7.7)));}
 const float VIDA=100.;
 float edad(float i,float paso){return paso+floor(az(i,1.7)*VIDA);}`;
+// La foto de debajo, movida por la corriente
+const FOTO=`// Corriente ya reflejada y suavizada (media de nueve puntos): si no, la foto se ondula con dientes
+vec2 lee(sampler2D v,vec2 q){vec2 s=vec2(0),p=uE*.022;for(int i=0;i<9;i++)s+=texture(v,q+p*vec2(i%3-1,i/3-1)).xy;return s/9.;}
+vec2 corre(sampler2D v,vec2 q){vec2 c=lee(v,q);
+ if(uS.x>.5)c+=lee(v,vec2(1.-q.x,q.y))*vec2(-1,1);if(uS.y>.5)c+=lee(v,vec2(q.x,1.-q.y))*vec2(1,-1);if(uS.x>.5&&uS.y>.5)c-=lee(v,1.-q);return c;}
+vec3 ondulada(){vec2 d=corre(v0,u);if(dos)d+=corre(v1,u);d*=uE*onda/(1.+length(d)*.8);vec2 w=u-d;w=1.-abs(1.-abs(w));return texture(foto,vec2(w.x,1.-w.y)).rgb;}
+`;
 const F={
  mancha:CAB+`uniform sampler2D a;uniform int n;uniform vec2 uL;uniform vec4 pos[${MANCHAS}];uniform vec4 val[${MANCHAS}];
 void main(){vec4 c=texture(a,u);for(int i=0;i<n;i++){vec2 d=(u-pos[i].xy)*uL;c.rgb+=val[i].rgb*exp(-dot(d,d)*pos[i].z);}o=c;}`,
@@ -80,18 +92,53 @@ void main(){vec2 q=u*zona/lado,r=mix(u,.5+q,uS);vec3 c=T(r);
  sube:CAB+`uniform sampler2D a;uniform vec2 p;uniform float k;void main(){vec3 c=vec3(0);
  for(int i=0;i<4;i++){vec2 s=vec2(i&1,i>>1)*2.-1.;c+=2.*texture(a,u+p*s*.5).rgb+texture(a,u+p*(i<2?vec2(s.x,0.):vec2(0.,s.x))).rgb;}o=vec4(c*k/12.,1);}`,
  // Resultado con alfa premultiplicado: lo negro es transparente y lo brillante tapa, así el color no se lava sobre una foto
- final:CAB+`uniform sampler2D l,b,foto,v0,v1;uniform vec2 uS,uE;uniform float halo,brillo,oscuro,dentro,onda;uniform bool conFoto,dos;
-// Corriente ya reflejada y suavizada (media de nueve puntos): si no, la foto se ondula con dientes
-vec2 lee(sampler2D v,vec2 q){vec2 s=vec2(0),p=uE*.022;for(int i=0;i<9;i++)s+=texture(v,q+p*vec2(i%3-1,i/3-1)).xy;return s/9.;}
-vec2 corre(sampler2D v,vec2 q){vec2 c=lee(v,q);
- if(uS.x>.5)c+=lee(v,vec2(1.-q.x,q.y))*vec2(-1,1);if(uS.y>.5)c+=lee(v,vec2(q.x,1.-q.y))*vec2(1,-1);if(uS.x>.5&&uS.y>.5)c-=lee(v,1.-q);return c;}
-void main(){vec2 q=mix(u,abs(u*2.-1.),uS);vec3 c=texture(l,q).rgb*brillo,h=texture(b,q).rgb*halo;
+ final:CAB+`uniform sampler2D l,b,foto,v0,v1;uniform vec2 uS,uE;uniform float halo,brillo,oscuro,dentro,onda,auto;uniform bool conFoto,dos;flat in vec3 vm;
+`+FOTO+`void main(){vec2 q=mix(u,abs(u*2.-1.),uS);vec3 c=texture(l,q).rgb*brillo,h=texture(b,q).rgb*halo;
  c+=h/(1.+1.5*max(h.r,max(h.g,h.b))); // el halo tiene tope: si no, rellena los huecos entre los trazos
+ c/=1.+auto*dot(vm,vec3(.2126,.7152,.0722)); // cuando se enciende media imagen a la vez, baja: así una ráfaga no es un destello
  c=min(c*c/(c+.035),1.);float a=max(c.r,max(c.g,c.b));
- if(conFoto){vec2 d=corre(v0,u);if(dos)d+=corre(v1,u);d*=uE*onda/(1.+length(d)*.8);vec2 w=u-d;w=1.-abs(1.-abs(w));
-  vec3 f=texture(foto,vec2(w.x,1.-w.y)).rgb;c=mix(c,min(f*1.35+.08,1.)*a,dentro);o=vec4(c+f*(1.-a)*(1.-oscuro),1);}
+ if(conFoto){vec3 f=ondulada();c=mix(c,min(f*1.35+.08,1.)*a,dentro);o=vec4(c+f*(1.-a)*(1.-oscuro),1);}
  else o=vec4(c,a+(1.-a)*oscuro);}`,
+ // Acabados de la tinta. Se dibujan en el trozo que no es reflejo; px: a qué distancia se mide el relieve.
+ // Humo: el relieve sale de cómo cambia la densidad alrededor, y los bordes se encienden
+ humo:CAB+`uniform sampler2D l,b;uniform vec2 px;uniform float gana;flat in vec3 vm;
+float den(vec2 q){return log(1.+3.*length(texture(l,q).rgb));}
+void main(){vec3 w=texture(l,u).rgb,h=texture(b,u).rgb;float d=length(w);
+ vec2 g=vec2(den(u+vec2(px.x,0))-den(u-vec2(px.x,0)),den(u+vec2(0,px.y))-den(u-vec2(0,px.y)));
+ vec3 n=normalize(vec3(-g*3.4,1)),c=w/max(max(w.r,max(w.g,w.b)),1e-4);float lado=max(0.,dot(n,vec3(.37,.56,.74))),borde=1.-n.z,m=length(vm);
+ c*=c;c-=.85*min(c.r,min(c.g,c.b)); // color más puro donde se mezclan varios
+ c=mix(c,vec3(.5,.75,1),clamp(1.5*(.2-dot(c,vec3(.2126,.7152,.0722))),0.,.3)); // azules y violetas: más claros, que el ojo apenas ve los puros
+ d*=2.6/(1.+2.1*m); // exposición automática: sube en las partes flojas y evita destellos en las fuertes
+ float k=1.-exp(-.55*d*d/(d+.9)); // lo tenue desaparece: quedan huecos negros entre las volutas
+ o=vec4((c*k*(.06+.34*lado*lado+2.1*borde)*1.9+h*.02/(1.+10.*dot(vm,vec3(.2126,.7152,.0722))))*gana,min(1.,k*.9));}`,
+ // Metal: la tinta es la altura de un cromo que refleja un estudio con luces de la paleta (C). Tapa lo que tiene detrás
+ metal:CAB+`uniform sampler2D l;uniform vec2 px;uniform float gana;uniform vec4 C[3];flat in vec3 vm;
+float fino; // cuánto cambia el reflejo de un píxel al siguiente: las luces se ensanchan eso y no salen líneas punteadas
+float luz(float x,float en,float w){float z=sqrt(w*w+fino*fino);x=(x-en)/z;return exp(-x*x)*w/z;}
+void main(){
+ // Altura y pendiente suavizadas a la vez (dos anillos de ocho puntos): un líquido espeso no tiene arrugas finas
+ vec3 w=texture(l,u).rgb;float h=length(w)*2.,t=2.;vec2 g=vec2(0);
+ for(int i=0;i<16;i++){float y=(float(i)+(i>7?.5:0.))*.7853982,z=i>7?2.:1.,k=i>7?.45:.9;vec2 v=vec2(cos(y),sin(y));
+  vec3 c=texture(l,u+v*px*2.5*z).rgb;float d=length(c);h+=d*k;t+=k;g+=v*d*k*z;w+=c*k;}
+ h/=t;g*=6./(1.+3.*h)/14.4;h=log(1.+3.*h);
+ float m=length(vm),orilla=.6+.35*m; // con mucha tinta sube el borde: nunca llena la imagen
+ float s=clamp((h-orilla)/.9,0.,1.),a=smoothstep(0.,max(.03,.3*length(g)),h-orilla),cae=min((1.-s)/sqrt(max(1.-(1.-s)*(1.-s),.02)),5.); // canto redondo, como una gota
+ vec3 n=normalize(vec3(-g*(2.+5.*cae),1)),r=2.*n.z*n-vec3(0,0,1);fino=.8*length(fwidth(r.xy));
+ w=w*w/max(dot(w,w),1e-6);
+ vec3 c=w*.1+vec3(.02,.022,.03);
+ c+=C[0].rgb*(luz(r.y,.62,.2)+.5*luz(r.x,-.75,.16));
+ c+=C[1].rgb*(luz(r.y,-.55,.22)+.5*luz(r.x,.72,.16));
+ c+=C[2].rgb*(.8*luz(r.y+.5*r.x,.12,.1)+.7*luz(r.y-.4*r.x,-.22,.07));
+ c+=vec3(.85,.92,1)*(.7*luz(r.y+.25*r.x,.36,.045)+1.1*pow(max(0.,dot(n,vec3(.3,.56,.772))),90./(1.+30.*fino*fino))/(1.+12.*fino));
+ c+=w*.9*pow(1.-n.z,2.);c*=gana*.8/(1.+.5*m);
+ o=vec4(c*a,max(a,.4*smoothstep(-.4,0.,h-orilla)));}`, // alrededor, una sombra suave: lo despega de la foto
+ // Humo y metal terminados: resplandor, curva de película y foto
+ une:CAB+`uniform sampler2D l,b,foto,v0,v1;uniform vec2 uS,uE;uniform float halo,oscuro,onda;uniform bool conFoto,dos;
+`+FOTO+`void main(){vec2 q=mix(u,abs(u*2.-1.),uS);vec4 z=texture(l,q);vec3 c=(z.rgb+texture(b,q).rgb*halo)*1.1;
+ c=clamp(c*(2.51*c+.03)/(c*(2.43*c+.59)+.14),0.,1.);float a=max(z.a,max(c.r,max(c.g,c.b)));
+ if(conFoto)o=vec4(c+ondulada()*(1.-a)*(1.-oscuro),1);else o=vec4(c,a+(1.-a)*oscuro);}`,
  pon:CAB+`uniform sampler2D a;void main(){o=texture(a,u);}`};
+const CON_MEDIA=['final','humo','metal'],SOLO_LIENZO=['humo','metal','une']; // los segundos no hacen falta con «capas»: se preparan al usarlos
 // Un trazo por partícula: una cinta de ${TRAMOS} cortes que sigue la corriente hacia atrás y hacia delante, y por eso se curva.
 // Se dibuja una sola vez, ya plegada: los espejos salen después.
 const TRAZO=`#version 300 es
@@ -152,13 +199,14 @@ class Fluido{
   const gl=this.gl=ajeno||this.c.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false,depth:false,stencil:false,powerPreference:'high-performance'});
   if(!gl||!(gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float')))throw Error('Esta escena necesita WebGL2 con color de 16 bits');
   this.vao=gl.createVertexArray();this.mundos=[null,null];this.forma='';this.tam='';
-  const ya=ajeno&&hechos.get(gl);if(ya&&gl.isProgram(ya.final.p)){this.pr=ya;return;}
-  this.pr={};const sh=(t,f)=>{const s=gl.createShader(t);gl.shaderSource(s,f);gl.compileShader(s);return s;},vs=sh(gl.VERTEX_SHADER,PANTALLA);
+  this.pr={};const sh=(t,f)=>{const s=gl.createShader(t);gl.shaderSource(s,f);gl.compileShader(s);return s;},vs=sh(gl.VERTEX_SHADER,PANTALLA),vm=sh(gl.VERTEX_SHADER,PANTALLAM);
   const une=(n,v,f)=>{const p=gl.createProgram();gl.attachShader(p,v);gl.attachShader(p,f);gl.linkProgram(p);
    if(!gl.getProgramParameter(p,gl.LINK_STATUS)&&!gl.isContextLost())throw Error(`Fluido, ${n}: ${gl.getProgramInfoLog(p)} ${gl.getShaderInfoLog(f)||''} ${gl.getShaderInfoLog(v)||''}`);
    const us={};for(let i=0;i<gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i++){const a=gl.getActiveUniform(p,i),m=a.name.replace('[0]','');us[m]={l:gl.getUniformLocation(p,a.name),t:a.type};}
    this.pr[n]={p,us};};
-  for(const n in F)une(n,vs,sh(gl.FRAGMENT_SHADER,F[n]));une('trazo',sh(gl.VERTEX_SHADER,TRAZO),sh(gl.FRAGMENT_SHADER,LUZ));
+  const de=n=>une(n,CON_MEDIA.includes(n)?vm:vs,sh(gl.FRAGMENT_SHADER,F[n]));this.prepara=de;
+  const ya=ajeno&&hechos.get(gl);if(ya&&gl.isProgram(ya.final.p)){this.pr=ya;return;}
+  for(const n in F)if(!SOLO_LIENZO.includes(n))de(n);une('trazo',sh(gl.VERTEX_SHADER,TRAZO),sh(gl.FRAGMENT_SHADER,LUZ));
   if(ajeno)hechos.set(gl,this.pr);
  }
  perdido(){return this.gl.isContextLost();}
@@ -170,7 +218,7 @@ class Fluido{
  borrar(x){if(x){this.gl.deleteTexture(x.t);this.gl.deleteFramebuffer(x.fb);}}
  // Una pasada: programa, destino (null = lienzo) y valores. Las texturas se reconocen porque llevan .t
  pasa(n,destino,val,instancias=0){
-  const gl=this.gl,{p,us}=this.pr[n];gl.useProgram(p);gl.bindFramebuffer(gl.FRAMEBUFFER,destino?destino.fb:null);gl.viewport(0,0,destino?destino.w:this.c.width,destino?destino.h:this.c.height);
+  if(!this.pr[n])this.prepara(n);const gl=this.gl,{p,us}=this.pr[n];gl.useProgram(p);gl.bindFramebuffer(gl.FRAMEBUFFER,destino?destino.fb:null);gl.viewport(0,0,destino?destino.w:this.c.width,destino?destino.h:this.c.height);
   let z=0;for(const k in val){const s=us[k];if(!s)continue;const v=val[k];
    if(s.t===gl.SAMPLER_2D){gl.activeTexture(gl.TEXTURE0+z);gl.bindTexture(gl.TEXTURE_2D,v.t);gl.uniform1i(s.l,z++);}
    else if(s.t===gl.FLOAT)gl.uniform1f(s.l,v);else if(s.t===gl.FLOAT_VEC2)gl.uniform2fv(s.l,v);else if(s.t===gl.FLOAT_VEC4)gl.uniform4fv(s.l,v);else gl.uniform1i(s.l,v);}
@@ -206,9 +254,11 @@ class Fluido{
  // clave: texto que cambia si cambian la canción o sus ráfagas. limite: pasos como mucho en esta llamada (vista previa); si no
  // bastan, «atrasado» queda en true y la imagen se pone al día en las siguientes. Para exportar no se pone: siempre exacto.
  // subida: pasos que tarda en encenderse cada ráfaga (más = luz más gradual).
+ // acabado: 'trazos', 'humo' o 'metal'. Los dos últimos pintan la tinta (por defecto con humo=1 y humo=.08) y usan los mismos ajustes, menos particulas y trazo.
+ // auto: exposición automática de los trazos (0 = no): baja la luz cuando se enciende mucha imagen a la vez. El humo y el metal la llevan siempre.
  // humo: 0 = trazos; más de 0 = tinta suave sin trazos, y cuánto se deshilacha (1 es lo normal). Dura más y usa una tinta más fina.
- dibujar({W,H,t,plan:pl,clave='',paleta=['ff2a6d','2fd9f5'],espejo=4,num=3,tam=1,fuerza=1,rizos=1,rastro=1,variacion=1,particulas=20,trazo=1,brillo=1,resplandor=1,oscuro=0,fondo=null,onda=0,dentro=0,limite=Infinity,subida=2,humo=0,capas=false}){
-  const gl=this.gl,c=this.c;if(c.width!==W||c.height!==H){c.width=W;c.height=H;}
+ dibujar({W,H,t,plan:pl,clave='',paleta=['ff2a6d','2fd9f5'],espejo=4,num=3,tam=1,fuerza=1,rizos=1,rastro=1,variacion=1,particulas=20,trazo=1,brillo=1,resplandor=1,oscuro=0,fondo=null,onda=0,dentro=0,limite=Infinity,subida=2,acabado='trazos',humo=acabado==='humo'?1:acabado==='metal'?.08:0,auto=0,capas=false}){
+  const gl=this.gl,c=this.c,tinta=!capas&&acabado!=='trazos';if(c.width!==W||c.height!==H){c.width=W;c.height=H;}
   // La proporción se redondea: la vista previa (304×540) y el vídeo (1080×1920) usan la misma rejilla y el mismo fluido
   const pro=Math.round(W/H*50)/50,lx=Math.max(1,pro),ly=Math.max(1,1/pro),sx=espejo>1?1:0,sy=espejo>2?1:0,uS=[sx,sy],forma=pro+(humo?'h':'');
   gl.bindVertexArray(this.vao);gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);gl.disable(gl.SCISSOR_TEST);gl.disable(gl.CULL_FACE);gl.disable(gl.DITHER);
@@ -217,10 +267,10 @@ class Fluido{
    const r=(n,l)=>Math.round(n*l/4)*4;this.f={lx,ly,uE:[1/lx,1/ly],nx:r(REJILLA,lx),ny:r(REJILLA,ly),tx:r(humo?TINTA*2:TINTA,lx),ty:r(humo?TINTA*2:TINTA,ly)};
    this.rz=this.textura(this.f.nx,this.f.ny);this.dv=this.textura(this.f.nx,this.f.ny);this.mundos=[this.mundo(),this.mundo()];}
   const f=this.f,tau=(humo?.6:.34)*rastro,cola=Math.max(3.2,tau*(humo?6.5:8.5)),ejes=paleta.map(h=>[0,2,4].map(i=>(parseInt(h.slice(i,i+2),16)/255)**2.2));
-  const color=(x,blanco)=>{const p=x*(ejes.length-1),i=Math.min(ejes.length-2,Math.floor(p)),a=ejes[i],b=ejes[i+1],v=a.map((q,k)=>q+(b[k]-q)*(p-i)),z=Math.max(...v,.05);return v.map(q=>(q/z+blanco)*4);};
+  const color=(x,blanco)=>{const p=x*(ejes.length-1),i=Math.min(ejes.length-2,Math.floor(p)),a=ejes[i],b=ejes[i+1],v=a.map((q,k)=>q+(b[k]-q)*(p-i)),z=Math.max(tinta?Math.hypot(...v):Math.max(...v),.05);return v.map(q=>(q/z+blanco)*4);};
   const o={sx,sy,lx,ly,num,tam,fuerza,rizos,variacion,tau,color,subida,humo},adelanto=subida/PASOS; // nace un poco antes: así el destello cae en el golpe y no después
   // --- avanzar el fluido hasta t
-  const r=pl.rafagas,an=tramos(pl,cola),vivos=[],yo=[clave,paleta,espejo,num,tam,fuerza,rizos,rastro,variacion,subida,humo].join('|');
+  const r=pl.rafagas,an=tramos(pl,cola),vivos=[],yo=[clave,paleta,espejo,num,tam,fuerza,rizos,rastro,variacion,subida,humo,tinta].join('|');
   let s=0;for(let a=0,z=an.length;a<z;){const q=(a+z)>>1;if(r[an[q]].t-adelanto<=t+1e-4){s=a=q+1;}else z=q;} // tramos ya empezados
   this.atrasado=false;let quedan=limite;
   for(const q of [s-1,s-2]){if(q<0)continue;const ini=an[q],fin=an[q+1]??r.length,d=(t-r[ini].t+adelanto)*PASOS+1e-3,k=Math.floor(d);
@@ -233,9 +283,11 @@ class Fluido{
   // --- dibujar: solo el trozo que no es reflejo, con un margen para lo que asoma por el eje
   const m=Math.min(W,H),mg=Math.ceil(m*.07),zw=sx?Math.ceil(W/2):W,zh=sy?Math.ceil(H/2):H,g=[sx*mg,sy*mg],zona=[zw,zh],lado=[zw*(1+sx),zh*(1+sy)];
   const tamanos=[W,H,espejo].join();
-  if(this.tam!==tamanos){this.tam=tamanos;[this.l,this.q,...(this.b||[])].forEach(x=>this.borrar(x));
-   const R=gl.MIRRORED_REPEAT,C=gl.CLAMP_TO_EDGE,bx=sx?R:C,by=sy?R:C;this.l=this.textura(zw+g[0],zh+g[1]);this.q=this.textura(zw,zh,gl.RGBA16F,gl.LINEAR,bx,by);
-   this.b=[];for(let w=zw,h=zh,i=0;i<7&&Math.min(w,h)>6;i++){w=Math.ceil(w/2);h=Math.ceil(h/2);this.b.push(this.textura(w,h,gl.RGBA16F,gl.LINEAR,bx,by));}}
+  if(this.tam!==tamanos){this.tam=tamanos;[this.l,this.q,this.z,...(this.b||[])].forEach(x=>this.borrar(x));this.z=null;
+   const R=gl.MIRRORED_REPEAT,C=gl.CLAMP_TO_EDGE,bx=sx?R:C,by=sy?R:C;this.l=this.textura(zw+g[0],zh+g[1]);this.q=this.textura(zw,zh,gl.RGBA16F,gl.LINEAR,bx,by);this.orla=[bx,by];
+   // Resplandor: se baja a mitades hasta una escalera de tamaño fijo, igual para cualquier resolución. Así brilla lo mismo en la vista previa que en el vídeo
+   const nivel=(w,h)=>this.b.push(this.textura(Math.ceil(w),Math.ceil(h),gl.RGBA16F,gl.LINEAR,bx,by)),menor=Math.min(zw,zh);
+   this.b=[];let d=2;for(;menor/d>ESCALERA[0];d*=2)nivel(zw/d,zh/d);this.fijo=this.b.length;for(const n of ESCALERA)nivel(zw*n/menor,zh*n/menor);this.luzEn=Math.min(1,this.fijo);}
   if(humo){
    gl.bindFramebuffer(gl.FRAMEBUFFER,this.q.fb);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
    for(const [w] of vivos)this.pasa('tinta',this.q,{a:w.a[0],zona,lado,uS,uA:[f.tx,f.ty]});
@@ -248,22 +300,31 @@ class Fluido{
    gl.enable(gl.BLEND);for(const [w] of vivos)this.pasa('velo',this.q,{a:w.a[0],zona,lado,uS,k:.03});
   }
   // --- resplandor: se reduce varias veces y se vuelve a subir sumando
-  gl.disable(gl.BLEND);let a=this.q;for(const b of this.b){this.pasa('baja',b,{a,p:[1/a.w,1/a.h],tope:a===this.q?3:1e4});a=b;}
-  gl.enable(gl.BLEND);for(let i=this.b.length-1;i>0;i--){const z=this.b[i];this.pasa('sube',this.b[i-1],{a:z,p:[1/z.w,1/z.h],k:1.4+.22*i});}
-  gl.disable(gl.BLEND);
-  if(capas)return {luz:this.q.t,halo:(this.b[1]||this.b[0]).t,media:this.b.at(-1).t,uS};
+  const brilla=(de,tope)=>{gl.disable(gl.BLEND);let a=de;for(const b of this.b){this.pasa('baja',b,{a,p:[1/a.w,1/a.h],tope:a===de?tope:1e4});a=b;}
+   gl.enable(gl.BLEND);for(let i=this.b.length-1;i>this.luzEn;i--){const z=this.b[i],j=i-this.fijo;
+    if(j===1)gl.disable(gl.BLEND); // de aquí hacia arriba ya no suma: solo agranda sin escalones
+    this.pasa('sube',this.b[i-1],{a:z,p:[1/z.w,1/z.h],k:j>1?1.4+.22*j:1});}
+   gl.disable(gl.BLEND);};
+  brilla(this.q,3);
+  if(capas)return {luz:this.q.t,halo:this.b[this.luzEn].t,media:this.b.at(-1).t,uS};
   const conFoto=!!fondo&&(onda>0||dentro>0);
   if(conFoto){if(!this.foto){this.foto={t:gl.createTexture()};gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.foto.t);for(const [k,v] of [['MIN_FILTER',gl.LINEAR],['MAG_FILTER',gl.LINEAR],['WRAP_S',gl.CLAMP_TO_EDGE],['WRAP_T',gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+k],v);}
    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.foto.t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,fondo);}
   const v0=vivos[0]?.[0].v[0]||this.dv,v1=vivos[1]?.[0].v[0]||this.dv;
-  this.pasa('final',null,{l:this.q,b:this.b[1]||this.b[0],foto:conFoto?this.foto:this.dv,v0,v1,dos:vivos.length>1?1:0,conFoto:conFoto?1:0,uS,uE:f.uE,halo:.34*resplandor,brillo:1.6*brillo,oscuro,dentro,onda:onda*.07});
+  const pie={foto:conFoto?this.foto:this.dv,v0,v1,dos:vivos.length>1?1:0,conFoto:conFoto?1:0,uS,uE:f.uE,oscuro,onda:onda*.07},b=this.b[this.luzEn];
+  if(tinta){
+   if(!this.z)this.z=this.textura(zw,zh,gl.RGBA16F,gl.LINEAR,...this.orla);
+   const C=[0,.5,1].flatMap(x=>{let q=color(x,0);const n=.6*Math.min(...q);q=q.map(v=>v-n);const z=Math.max(...q,1e-3);return [...q.map(v=>v/z),0];});
+   this.pasa(acabado,this.z,{l:this.q,b,md:this.b.at(-1),px:[(1+sx)*.004*Math.min(1,H/W),(1+sy)*.004*Math.min(1,W/H)],gana:brillo,C});
+   brilla(this.z,4);this.pasa('une',null,{...pie,l:this.z,b,halo:.035*resplandor});
+  }else this.pasa('final',null,{...pie,l:this.q,b,md:this.b.at(-1),auto,halo:.34*resplandor,brillo:1.6*brillo,dentro});
   return c;
  }
  liberar(){
   if(!this.ajeno){this.gl.getExtension('WEBGL_lose_context')?.loseContext();return;}
   for(const m of this.mundos)if(m)for(const s of [m.v,m.p,m.a,m.x])s.forEach(x=>this.borrar(x));
-  [this.rz,this.dv,this.l,this.q,...(this.b||[])].forEach(x=>this.borrar(x));this.gl.deleteVertexArray(this.vao);
-  if(this.foto)this.gl.deleteTexture(this.foto.t);this.mundos=[null,null];this.forma=this.tam='';this.b=[];this.rz=this.dv=this.l=this.q=this.foto=null;}
+  [this.rz,this.dv,this.l,this.q,this.z,...(this.b||[])].forEach(x=>this.borrar(x));this.gl.deleteVertexArray(this.vao);
+  if(this.foto)this.gl.deleteTexture(this.foto.t);this.mundos=[null,null];this.forma=this.tam='';this.b=[];this.rz=this.dv=this.l=this.q=this.z=this.foto=null;}
 }
 Fluido.plan=plan;Fluido.MAXIMO=MAXIMO;
 return Fluido;

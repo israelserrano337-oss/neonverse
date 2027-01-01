@@ -1,0 +1,250 @@
+// Motor del fluido de partículas: el mismo fluido.js de Plantilla Base, sin cambios salvo la última línea.
+// Si se mejora, hacerlo allí y volver a copiarlo.
+// Fluido de partículas en WebGL2: miles de trazos que arrastra un fluido de verdad, con espejos y resplandor.
+// Es autónomo (no usa nada de la plantilla) para poder llevarlo a otra aplicación; en Node, Electron, navegador o iPhone.
+//
+//   const f=new Fluido();
+//   const plan=Fluido.plan({golpes,fuerza:t=>0..1,...});      // qué ráfagas hay en la canción (una vez por canción)
+//   contexto2d.drawImage(f.dibujar({W,H,t,plan,...ajustes}),0,0);
+//
+// Dentro de otro motor WebGL2 (Three.js…), sin lienzo propio: new Fluido({gl}) y dibujar({...,capas:true}), que devuelve las
+// texturas de luz, halo y media (la luz de toda la imagen en muy pocos píxeles) para mezclarlas con un sombreador propio. Deja el estado de WebGL cambiado: hay que restablecerlo.
+//
+// Un fluido tiene memoria, pero aquí la imagen depende solo de t. La canción se corta en tramos que empiezan en una
+// ráfaga: cada tramo se calcula desde cero, a 60 pasos por segundo, y el anterior sigue hasta apagarse. Avanzar
+// cuesta un paso; saltar a otro punto repite como mucho dos tramos. Por eso la vista previa y el vídeo coinciden.
+const Fluido=(()=>{
+const PASOS=60,REJILLA=128,TINTA=256,LADO=200,MAXIMO=LADO*LADO,MANCHAS=8,TRAMOS=5;
+const al=(a,b,c=0)=>{const x=Math.sin(a*127.1+b*311.7+c*74.7)*43758.5453;return x-Math.floor(x);};
+
+// ---------------------------------------------------------------- sombreadores
+const PANTALLA=`#version 300 es
+out vec2 u;void main(){u=vec2(gl_VertexID==1?2.:0.,gl_VertexID==2?2.:0.);gl_Position=vec4(u*2.-1.,0.,1.);}`;
+const CAB=`#version 300 es
+precision highp float;precision highp int;precision highp sampler2D;in vec2 u;out vec4 o;`;
+// Velocidad en lados cortos por segundo. uE la pasa a coordenadas de textura (0 a 1).
+const AZAR=`float az(float a,float b){return fract(sin(a*12.9898+b*78.233)*43758.5453);}
+// Casa de cada partícula: reparto uniforme con cualquier cantidad, y otra distinta en cada vida
+// (i se parte en dos para no perder decimales con índices altos)
+vec2 casa(float i,float v){float h=floor(i/64.),l=i-h*64.;return fract(vec2(.5)+fract(l*vec2(.7548776662,.5698402910))+fract(h*vec2(.3121706368,.4697786240))+vec2(az(v,3.1),az(v,7.7)));}
+const float VIDA=100.;
+float edad(float i,float paso){return paso+floor(az(i,1.7)*VIDA);}`;
+const F={
+ mancha:CAB+`uniform sampler2D a;uniform int n;uniform vec2 uL;uniform vec4 pos[${MANCHAS}];uniform vec4 val[${MANCHAS}];
+void main(){vec4 c=texture(a,u);for(int i=0;i<n;i++){vec2 d=(u-pos[i].xy)*uL;c.rgb+=val[i].rgb*exp(-dot(d,d)*pos[i].z);}o=c;}`,
+ rizo:CAB+`uniform sampler2D v;uniform vec2 p;void main(){
+ o=vec4(.5*(texture(v,u+vec2(p.x,0)).y-texture(v,u-vec2(p.x,0)).y-texture(v,u+vec2(0,p.y)).x+texture(v,u-vec2(0,p.y)).x));}`,
+ remolino:CAB+`uniform sampler2D v,r;uniform vec2 p;uniform float k;void main(){
+ float L=abs(texture(r,u-vec2(p.x,0)).x),R=abs(texture(r,u+vec2(p.x,0)).x),B=abs(texture(r,u-vec2(0,p.y)).x),T=abs(texture(r,u+vec2(0,p.y)).x),c=texture(r,u).x;
+ vec2 f=vec2(T-B,L-R);f*=k*c/(length(f)+1e-4);o=vec4(clamp(texture(v,u).xy+f,-6.,6.),0,1);}`,
+ diverge:CAB+`uniform sampler2D v;uniform vec2 p;void main(){
+ vec2 c=texture(v,u).xy;float L=texture(v,u-vec2(p.x,0)).x,R=texture(v,u+vec2(p.x,0)).x,B=texture(v,u-vec2(0,p.y)).y,T=texture(v,u+vec2(0,p.y)).y;
+ if(u.x<p.x)L=-c.x;if(u.x>1.-p.x)R=-c.x;if(u.y<p.y)B=-c.y;if(u.y>1.-p.y)T=-c.y;o=vec4(.5*(R-L+T-B));}`,
+ presion:CAB+`uniform sampler2D a,d;uniform vec2 p;void main(){
+ o=vec4((texture(a,u-vec2(p.x,0)).x+texture(a,u+vec2(p.x,0)).x+texture(a,u-vec2(0,p.y)).x+texture(a,u+vec2(0,p.y)).x-texture(d,u).x)*.25);}`,
+ gradiente:CAB+`uniform sampler2D a,v;uniform vec2 p;void main(){
+ o=vec4(texture(v,u).xy-.5*vec2(texture(a,u+vec2(p.x,0)).x-texture(a,u-vec2(p.x,0)).x,texture(a,u+vec2(0,p.y)).x-texture(a,u-vec2(0,p.y)).x),0,1);}`,
+ arrastra:CAB+`uniform sampler2D v,a;uniform vec2 uE;uniform float dt,queda;void main(){o=texture(a,u-dt*texture(v,u).xy*uE)*queda;}`,
+ // Posición en dos mitades (gruesa y fina): con 16 bits por número un solo valor no llega a la precisión de un píxel
+ mueve:CAB+AZAR+`uniform sampler2D v,a;uniform vec2 uE;uniform float dt,paso;void main(){
+ ivec2 q=ivec2(gl_FragCoord.xy);float i=float(q.y*${LADO}+q.x),e=edad(i,paso),vida=floor(e/VIDA);vec2 x;
+ if(paso<.5||mod(e,VIDA)<.5)x=casa(i,vida);
+ else{vec4 s=texelFetch(a,q,0);x=s.xy+s.zw;vec2 m=x+.5*dt*texture(v,x).xy*uE;x+=dt*texture(v,m).xy*uE;}
+ x=clamp(x,0.,1.);vec2 g=floor(x*256.)/256.;o=vec4(g,x-g);}`,
+ // Junta lo que asoma por los ejes de los espejos y añade el fondo suave de tinta
+ pliega:CAB+`uniform sampler2D l;uniform vec2 zona,g;void main(){
+ vec2 q=u*zona,t=zona+g;vec3 c=texture(l,(q+g)/t).rgb;bool X=q.x<g.x,Y=q.y<g.y;
+ if(X)c+=texture(l,(vec2(-q.x,q.y)+g)/t).rgb;if(Y)c+=texture(l,(vec2(q.x,-q.y)+g)/t).rgb;if(X&&Y)c+=texture(l,(g-q)/t).rgb;o=vec4(c,1);}`,
+ velo:CAB+`uniform sampler2D a;uniform vec2 zona,lado,uS;uniform float k;void main(){
+ vec2 q=u*zona/lado;vec3 c=vec3(0);
+ if(uS.x+uS.y<.5)c=texture(a,u).rgb;
+ else{vec2 r=uS.y<.5?vec2(.5+q.x,u.y):uS.x<.5?vec2(u.x,.5+q.y):.5+q;c=texture(a,r).rgb;
+  if(uS.x>.5)c+=texture(a,vec2(1.-r.x,r.y)).rgb;if(uS.y>.5)c+=texture(a,vec2(r.x,1.-r.y)).rgb;if(uS.x>.5&&uS.y>.5)c+=texture(a,1.-r).rgb;}
+ o=vec4(c*k,1);}`,
+ baja:CAB+`uniform sampler2D a;uniform vec2 p;uniform float tope;void main(){
+ vec3 c=4.*min(texture(a,u).rgb,tope);for(int i=0;i<4;i++)c+=min(texture(a,u+p*(vec2(i&1,i>>1)*2.-1.)).rgb,tope);o=vec4(c/8.,1);}`,
+ sube:CAB+`uniform sampler2D a;uniform vec2 p;uniform float k;void main(){vec3 c=vec3(0);
+ for(int i=0;i<4;i++){vec2 s=vec2(i&1,i>>1)*2.-1.;c+=2.*texture(a,u+p*s*.5).rgb+texture(a,u+p*(i<2?vec2(s.x,0.):vec2(0.,s.x))).rgb;}o=vec4(c*k/12.,1);}`,
+ // Resultado con alfa premultiplicado: lo negro es transparente y lo brillante tapa, así el color no se lava sobre una foto
+ final:CAB+`uniform sampler2D l,b,foto,v0,v1;uniform vec2 uS,uE;uniform float halo,brillo,oscuro,dentro,onda;uniform bool conFoto,dos;
+// Corriente ya reflejada y suavizada (media de nueve puntos): si no, la foto se ondula con dientes
+vec2 lee(sampler2D v,vec2 q){vec2 s=vec2(0),p=uE*.022;for(int i=0;i<9;i++)s+=texture(v,q+p*vec2(i%3-1,i/3-1)).xy;return s/9.;}
+vec2 corre(sampler2D v,vec2 q){vec2 c=lee(v,q);
+ if(uS.x>.5)c+=lee(v,vec2(1.-q.x,q.y))*vec2(-1,1);if(uS.y>.5)c+=lee(v,vec2(q.x,1.-q.y))*vec2(1,-1);if(uS.x>.5&&uS.y>.5)c-=lee(v,1.-q);return c;}
+void main(){vec2 q=mix(u,abs(u*2.-1.),uS);vec3 c=texture(l,q).rgb*brillo,h=texture(b,q).rgb*halo;
+ c+=h/(1.+1.5*max(h.r,max(h.g,h.b))); // el halo tiene tope: si no, rellena los huecos entre los trazos
+ c=min(c*c/(c+.035),1.);float a=max(c.r,max(c.g,c.b));
+ if(conFoto){vec2 d=corre(v0,u);if(dos)d+=corre(v1,u);d*=uE*onda/(1.+length(d)*.8);vec2 w=u-d;w=1.-abs(1.-abs(w));
+  vec3 f=texture(foto,vec2(w.x,1.-w.y)).rgb;c=mix(c,min(f*1.35+.08,1.)*a,dentro);o=vec4(c+f*(1.-a)*(1.-oscuro),1);}
+ else o=vec4(c,a+(1.-a)*oscuro);}`,
+ pon:CAB+`uniform sampler2D a;void main(){o=texture(a,u);}`};
+// Un trazo por partícula: una cinta de ${TRAMOS} cortes que sigue la corriente hacia atrás y hacia delante, y por eso se curva.
+// Se dibuja una sola vez, ya plegada: los espejos salen después.
+const TRAZO=`#version 300 es
+precision highp float;precision highp int;precision highp sampler2D;uniform sampler2D x,v,a;uniform vec2 uE,lado,zona,g,uS;uniform float resto,paso,largo,ancho,corto;
+out vec3 c;out vec2 k;flat out float pro;`+AZAR+`
+vec2 V(vec2 p){return textureLod(v,p,0.).xy;}
+void main(){int i=gl_InstanceID;vec4 s=texelFetch(x,ivec2(i%${LADO},i/${LADO}),0);vec2 p=s.xy+s.zw,w=V(p);p+=resto*w*uE;
+ float f=float(i),e=mod(edad(f,paso),VIDA);
+ c=textureLod(a,p,0.).rgb;c/=1.+.36*max(c.r,max(c.g,c.b)); // la tinta se frena para que en los golpes fuertes se sigan viendo los trazos
+ vec2 borde=min(p,1.-p)/uE;c*=(.1+2.*pow(az(f,5.3),2.4))*min(1.,min(e/8.,(VIDA-e)/14.))*smoothstep(0.,.02,min(borde.x,borde.y));
+ k=vec2(0);pro=1.;if(max(c.r,max(c.g,c.b))<.0025){gl_Position=vec4(2,2,2,1);return;}
+ vec2 m=mix(vec2(1),sign(p-.5+1e-6),uS);float n=length(w),z=max(ancho,1.3),L=min(n*largo,.1);c*=ancho/z;pro=(L*corto+ancho)/z;c*=.4+.6/(1.+pro*.12);
+ int j=gl_VertexID/2-${(TRAMOS-1)/2};float h=L/max(n,1e-4)/${(TRAMOS-1).toFixed(1)},sg=j<0?-1.:1.;
+ for(int q=0;q<abs(j);q++)p+=sg*h*V(p+sg*h*.5*w*uE)*uE;
+ vec2 t=V(p);t=(dot(t,t)>1e-9?normalize(t):vec2(1,0))*m;k=vec2(float(j)/${((TRAMOS-1)/2).toFixed(1)},float(gl_VertexID&1)*2.-1.);
+ vec2 q=(p-.5)*lado*m+t*k.x*z*.9+vec2(-t.y,t.x)*k.y*z*.9;
+ gl_Position=vec4((q+mix(.5*lado,g,uS))/(zona+g)*2.-1.,0,1);}`;
+const LUZ=`#version 300 es
+precision highp float;in vec3 c;in vec2 k;flat in float pro;out vec4 o;
+void main(){float y=1.-k.y*k.y,f=min(1.,(1.-abs(k.x))*(pro+1.)*.5);o=vec4(c*y*y*f*(1.-.35*k.x*k.x),1);}`;
+
+// ---------------------------------------------------------------- plan: qué ráfagas hay y dónde empieza cada tramo
+// golpes: segundos. fuerza(t): 0 a 1, lo que suena en ese momento. cada: golpes por ráfaga. Sin golpes, una cada 1,5 s.
+function plan({golpes=[],cada=4,fuerza=()=>.7,duracion=0,minimo=.34}){
+ const r=[],poner=(t,f)=>{if(f>.02&&(!r.length||t-r.at(-1).t>=minimo))r.push({t,f,i:r.length});}; // nunca más de tres destellos por segundo
+ const hueco=(a,z)=>{const n=Math.floor((z-a)/1.5);for(let j=1;j<n;j++)poner(a+(z-a)*j/n,fuerza(a+(z-a)*j/n)*.55);};
+ if(!golpes.length)poner(-.3,fuerza(0)); // sin canción, el segundo 0 ya enseña una ráfaga
+ let ant=0;for(let i=0;i<golpes.length;i+=cada){if(golpes[i]-ant>3)hueco(ant,golpes[i]);poner(golpes[i],fuerza(golpes[i]));ant=golpes[i];}
+ if(duracion-ant>3)hueco(ant,duracion);
+ return {rafagas:r,tramos:new Map()};}
+// Cada tramo empieza tras la pausa más larga que haya entre «cola» y 1,7 veces «cola»: donde menos queda del anterior
+function tramos(pl,cola){
+ const k=cola.toFixed(3);let v=pl.tramos.get(k);if(v)return v;
+ const r=pl.rafagas;v=r.length?[0]:[];
+ for(let i=0;i<r.length;){
+  let mejor=-1,hueco=0;for(let j=i+1;j<r.length;j++){const d=r[j].t-r[i].t;if(d<cola)continue;if(d>cola*1.7&&mejor>=0)break;const h=r[j].t-r[j-1].t;if(h>hueco+1e-3){hueco=h;mejor=j;}}
+  if(mejor<0)break;v.push(mejor);i=mejor;}
+ if(pl.tramos.size>8)pl.tramos.clear();pl.tramos.set(k,v);return v;}
+
+// Las manchas de una ráfaga, al azar pero siempre las mismas: sitio, empuje y dos colores cada una
+function manchas(raf,o){
+ const s=raf.i*13.7+o.variacion*101.3,R=(k,j=0)=>al(s,k,j),n=Math.max(1,Math.min(MANCHAS/2,Math.round(o.num*(.55+.45*raf.f)+R(1)*.8-.4))),tono=R(2),v=[];
+ const sx=o.sx?.5:1,sy=o.sy?.5:1;
+ for(let j=0;j<n;j++){
+  let x=.5,y=.5; // se prueban varios sitios y se queda el más alejado de las manchas anteriores
+  for(let q=0,lejos=-1;q<4;q++){const a=(.03+.78*R(10+q,j))*sx,b=(.03+.85*R(20+q,j)**1.5)*sy,cerca=v.length?Math.min(...v.map(m=>Math.hypot((m.a-a)*o.lx,(m.b-b)*o.ly))):1;
+   if(cerca>lejos){lejos=cerca;x=a;y=b;}}
+  const g=R(3,j)*6.2832,f=o.fuerza*(.75+.6*R(4,j))*(.45+.55*raf.f),c=Math.cos(g),d=Math.sin(g),rad=.072*o.tam*(.75+.55*R(5,j));
+  v.push({a:x,b:y,x:o.sx?.5+x:x,y:o.sy?.5+y:y,c,d,f,rad,uno:(tono+.16*(R(6,j)-.5)+1)%1,dos:(tono+.1+.22*R(7,j))%1,luz:.45+.55*raf.f,blanco:.02+.24*R(8,j)**3});}
+ return v;}
+
+// ---------------------------------------------------------------- motor
+const hechos=new WeakMap(); // programas ya compilados en un WebGL compartido: otro Fluido en él no los repite
+class Fluido{
+ constructor({lienzo,gl:ajeno}={}){
+  // Lienzo normal si hay página: Safari tardó en admitir WebGL2 fuera de pantalla
+  this.ajeno=!!ajeno;this.c=ajeno?{width:0,height:0}:lienzo||(typeof document!=='undefined'?document.createElement('canvas'):new OffscreenCanvas(4,4));
+  const gl=this.gl=ajeno||this.c.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false,depth:false,stencil:false,powerPreference:'high-performance'});
+  if(!gl||!(gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float')))throw Error('Esta escena necesita WebGL2 con color de 16 bits');
+  this.vao=gl.createVertexArray();this.mundos=[null,null];this.forma='';this.tam='';
+  const ya=ajeno&&hechos.get(gl);if(ya&&gl.isProgram(ya.final.p)){this.pr=ya;return;}
+  this.pr={};const sh=(t,f)=>{const s=gl.createShader(t);gl.shaderSource(s,f);gl.compileShader(s);return s;},vs=sh(gl.VERTEX_SHADER,PANTALLA);
+  const une=(n,v,f)=>{const p=gl.createProgram();gl.attachShader(p,v);gl.attachShader(p,f);gl.linkProgram(p);
+   if(!gl.getProgramParameter(p,gl.LINK_STATUS)&&!gl.isContextLost())throw Error(`Fluido, ${n}: ${gl.getProgramInfoLog(p)} ${gl.getShaderInfoLog(f)||''} ${gl.getShaderInfoLog(v)||''}`);
+   const us={};for(let i=0;i<gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i++){const a=gl.getActiveUniform(p,i),m=a.name.replace('[0]','');us[m]={l:gl.getUniformLocation(p,a.name),t:a.type};}
+   this.pr[n]={p,us};};
+  for(const n in F)une(n,vs,sh(gl.FRAGMENT_SHADER,F[n]));une('trazo',sh(gl.VERTEX_SHADER,TRAZO),sh(gl.FRAGMENT_SHADER,LUZ));
+  if(ajeno)hechos.set(gl,this.pr);
+ }
+ perdido(){return this.gl.isContextLost();}
+ textura(w,h,f=this.gl.RGBA16F,filtro=this.gl.LINEAR,bx=this.gl.CLAMP_TO_EDGE,by=bx){
+  const gl=this.gl,t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,1,f,w,h);
+  for(const [k,v] of [['MIN_FILTER',filtro],['MAG_FILTER',filtro],['WRAP_S',bx],['WRAP_T',by]])gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+k],v);
+  const fb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);
+  gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);return {t,fb,w,h};}
+ borrar(x){if(x){this.gl.deleteTexture(x.t);this.gl.deleteFramebuffer(x.fb);}}
+ // Una pasada: programa, destino (null = lienzo) y valores. Las texturas se reconocen porque llevan .t
+ pasa(n,destino,val,instancias=0){
+  const gl=this.gl,{p,us}=this.pr[n];gl.useProgram(p);gl.bindFramebuffer(gl.FRAMEBUFFER,destino?destino.fb:null);gl.viewport(0,0,destino?destino.w:this.c.width,destino?destino.h:this.c.height);
+  let z=0;for(const k in val){const s=us[k];if(!s)continue;const v=val[k];
+   if(s.t===gl.SAMPLER_2D){gl.activeTexture(gl.TEXTURE0+z);gl.bindTexture(gl.TEXTURE_2D,v.t);gl.uniform1i(s.l,z++);}
+   else if(s.t===gl.FLOAT)gl.uniform1f(s.l,v);else if(s.t===gl.FLOAT_VEC2)gl.uniform2fv(s.l,v);else if(s.t===gl.FLOAT_VEC4)gl.uniform4fv(s.l,v);else gl.uniform1i(s.l,v);}
+  instancias?gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,TRAMOS*2,instancias):gl.drawArrays(gl.TRIANGLES,0,3);}
+
+ mundo(){const gl=this.gl,f=this.f,t=(w,h)=>[this.textura(w,h),this.textura(w,h)];
+  return {v:t(f.nx,f.ny),p:t(f.nx,f.ny),a:t(f.tx,f.ty),x:[this.textura(LADO,LADO,gl.RGBA16F,gl.NEAREST),this.textura(LADO,LADO,gl.RGBA16F,gl.NEAREST)],clave:null,k:-1};}
+ vaciar(m){const gl=this.gl;gl.clearColor(0,0,0,0);for(const s of [m.v,m.p,m.a])for(const t of s){gl.bindFramebuffer(gl.FRAMEBUFFER,t.fb);gl.clear(gl.COLOR_BUFFER_BIT);}m.k=-1;}
+ // Un paso de 1/60 s del tramo que empieza en la ráfaga «ini» y acaba antes de «fin»
+ paso(m,pl,ini,fin,o){
+  const gl=this.gl,f=this.f,k=++m.k,dt=1/PASOS,p=[1/f.nx,1/f.ny],gira=s=>{const q=s[0];s[0]=s[1];s[1]=q;},base=pl.rafagas[ini].t;
+  const pv=[],vv=[],pa=[],va=[];
+  for(let i=ini;i<fin;i++){const r=pl.rafagas[i],j=k-Math.round((r.t-base)*PASOS);if(j<0)break;if(j>=6*o.subida)continue;
+   const e=j/o.subida,w=e*Math.exp(1-e)/(2.65*o.subida)+(j?0:.1/o.subida); // sube en «subida» pasos y se apaga en cinco veces más
+   for(const s of manchas(r,o)){const q=1/(s.rad*s.rad);
+    pv.push(s.x,s.y,q*.8,0);vv.push(s.c*s.f*w*5,s.d*s.f*w*5,0,0);
+    const u=.55*s.rad,A=o.color(s.uno,s.blanco),B=o.color(s.dos,s.blanco*.3),L=s.luz*w;
+    pa.push(s.x+s.c*u/f.lx,s.y+s.d*u/f.ly,q*1.15,0,s.x-s.c*u*1.5/f.lx,s.y-s.d*u*1.5/f.ly,q*1.5,0);
+    va.push(...A.map(x=>x*L),0,...B.map(x=>x*L*.7),0);}}
+  const L=[f.lx,f.ly];
+  const echar=(s,P,V)=>{for(let i=0;i<P.length;i+=4*MANCHAS){const c=P.slice(i,i+4*MANCHAS);this.pasa('mancha',s[1],{a:s[0],n:c.length/4,uL:L,pos:c,val:V.slice(i,i+4*MANCHAS)});gira(s);}};
+  echar(m.v,pv,vv);echar(m.a,pa,va);
+  this.pasa('rizo',this.rz,{v:m.v[0],p});this.pasa('remolino',m.v[1],{v:m.v[0],r:this.rz,p,k:o.rizos*.2});gira(m.v);
+  this.pasa('diverge',this.dv,{v:m.v[0],p});for(let i=0;i<14;i++){this.pasa('presion',m.p[1],{a:m.p[0],d:this.dv,p});gira(m.p);}
+  this.pasa('gradiente',m.v[1],{a:m.p[0],v:m.v[0],p});gira(m.v);
+  this.pasa('mueve',m.x[1],{v:m.v[0],a:m.x[0],uE:f.uE,dt,paso:k});gira(m.x);
+  this.pasa('arrastra',m.a[1],{v:m.v[0],a:m.a[0],uE:f.uE,dt,queda:Math.exp(-dt/o.tau)});gira(m.a);
+  this.pasa('arrastra',m.v[1],{v:m.v[0],a:m.v[0],uE:f.uE,dt,queda:Math.exp(-dt*.9)});gira(m.v);
+ }
+
+ // o: W,H,t,plan y los ajustes. fondo: imagen o lienzo que hay debajo (opcional), para ondularlo o verlo dentro del fluido.
+ // clave: texto que cambia si cambian la canción o sus ráfagas. limite: pasos como mucho en esta llamada (vista previa); si no
+ // bastan, «atrasado» queda en true y la imagen se pone al día en las siguientes. Para exportar no se pone: siempre exacto.
+ // subida: pasos que tarda en encenderse cada ráfaga (más = luz más gradual).
+ dibujar({W,H,t,plan:pl,clave='',paleta=['ff2a6d','2fd9f5'],espejo=4,num=3,tam=1,fuerza=1,rizos=1,rastro=1,variacion=1,particulas=20,trazo=1,brillo=1,resplandor=1,oscuro=0,fondo=null,onda=0,dentro=0,limite=Infinity,subida=2,capas=false}){
+  const gl=this.gl,c=this.c;if(c.width!==W||c.height!==H){c.width=W;c.height=H;}
+  // La proporción se redondea: la vista previa (304×540) y el vídeo (1080×1920) usan la misma rejilla y el mismo fluido
+  const pro=Math.round(W/H*50)/50,lx=Math.max(1,pro),ly=Math.max(1,1/pro),sx=espejo>1?1:0,sy=espejo>2?1:0,uS=[sx,sy],forma=pro+'';
+  gl.bindVertexArray(this.vao);gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);gl.disable(gl.SCISSOR_TEST);gl.disable(gl.CULL_FACE);gl.disable(gl.DITHER);
+  if(this.ajeno){gl.disable(gl.STENCIL_TEST);gl.blendEquation(gl.FUNC_ADD);gl.colorMask(true,true,true,true);}
+  if(this.forma!==forma){this.forma=forma;for(const m of this.mundos)if(m)for(const s of [m.v,m.p,m.a,m.x])s.forEach(x=>this.borrar(x));this.borrar(this.rz);this.borrar(this.dv);
+   const r=(n,l)=>Math.round(n*l/4)*4;this.f={lx,ly,uE:[1/lx,1/ly],nx:r(REJILLA,lx),ny:r(REJILLA,ly),tx:r(TINTA,lx),ty:r(TINTA,ly)};
+   this.rz=this.textura(this.f.nx,this.f.ny);this.dv=this.textura(this.f.nx,this.f.ny);this.mundos=[this.mundo(),this.mundo()];}
+  const f=this.f,tau=.34*rastro,cola=Math.max(3.2,tau*8.5),ejes=paleta.map(h=>[0,2,4].map(i=>(parseInt(h.slice(i,i+2),16)/255)**2.2));
+  const color=(x,blanco)=>{const p=x*(ejes.length-1),i=Math.min(ejes.length-2,Math.floor(p)),a=ejes[i],b=ejes[i+1],v=a.map((q,k)=>q+(b[k]-q)*(p-i)),z=Math.max(...v,.05);return v.map(q=>(q/z+blanco)*4);};
+  const o={sx,sy,lx,ly,num,tam,fuerza,rizos,variacion,tau,color,subida},adelanto=subida/PASOS; // nace un poco antes: así el destello cae en el golpe y no después
+  // --- avanzar el fluido hasta t
+  const r=pl.rafagas,an=tramos(pl,cola),vivos=[],yo=[clave,paleta,espejo,num,tam,fuerza,rizos,rastro,variacion,subida].join('|');
+  let s=0;for(let a=0,z=an.length;a<z;){const q=(a+z)>>1;if(r[an[q]].t-adelanto<=t+1e-4){s=a=q+1;}else z=q;} // tramos ya empezados
+  this.atrasado=false;let quedan=limite;
+  for(const q of [s-1,s-2]){if(q<0)continue;const ini=an[q],fin=an[q+1]??r.length,d=(t-r[ini].t+adelanto)*PASOS+1e-3,k=Math.floor(d);
+   // el tramo anterior se deja de calcular cuando su última ráfaga ya se ha apagado
+   if(q===s-2&&t-r[fin-1].t>cola)continue;
+   const m=this.mundos[q&1],cl=q+'|'+yo;if(m.clave!==cl||m.k>k){this.vaciar(m);m.clave=cl;}
+   while(m.k<k&&quedan-->0){this.paso(m,pl,ini,fin,o);if(m.k%120===119)gl.flush();}
+   if(m.k<k)this.atrasado=true;
+   vivos.push([m,m.k<k?0:Math.max(0,d-k)]);}
+  // --- dibujar: solo el trozo que no es reflejo, con un margen para lo que asoma por el eje
+  const m=Math.min(W,H),mg=Math.ceil(m*.07),zw=sx?Math.ceil(W/2):W,zh=sy?Math.ceil(H/2):H,g=[sx*mg,sy*mg],zona=[zw,zh],lado=[zw*(1+sx),zh*(1+sy)];
+  const tamanos=[W,H,espejo].join();
+  if(this.tam!==tamanos){this.tam=tamanos;[this.l,this.q,...(this.b||[])].forEach(x=>this.borrar(x));
+   const R=gl.MIRRORED_REPEAT,C=gl.CLAMP_TO_EDGE,bx=sx?R:C,by=sy?R:C;this.l=this.textura(zw+g[0],zh+g[1]);this.q=this.textura(zw,zh,gl.RGBA16F,gl.LINEAR,bx,by);
+   this.b=[];for(let w=zw,h=zh,i=0;i<7&&Math.min(w,h)>6;i++){w=Math.ceil(w/2);h=Math.ceil(h/2);this.b.push(this.textura(w,h,gl.RGBA16F,gl.LINEAR,bx,by));}}
+  gl.bindFramebuffer(gl.FRAMEBUFFER,this.l.fb);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
+  const n=Math.min(MAXIMO,Math.round(particulas*1000));
+  for(const [w,resto] of vivos)this.pasa('trazo',this.l,{x:w.x[0],v:w.v[0],a:w.a[0],uE:f.uE,lado,zona,g,uS,resto:resto/PASOS,paso:w.k,largo:.05*trazo,ancho:m*.003,corto:m},n);
+  gl.disable(gl.BLEND);this.pasa('pliega',this.q,{l:this.l,zona,g});
+  gl.enable(gl.BLEND);for(const [w] of vivos)this.pasa('velo',this.q,{a:w.a[0],zona,lado,uS,k:.03});
+  // --- resplandor: se reduce varias veces y se vuelve a subir sumando
+  gl.disable(gl.BLEND);let a=this.q;for(const b of this.b){this.pasa('baja',b,{a,p:[1/a.w,1/a.h],tope:a===this.q?3:1e4});a=b;}
+  gl.enable(gl.BLEND);for(let i=this.b.length-1;i>0;i--){const z=this.b[i];this.pasa('sube',this.b[i-1],{a:z,p:[1/z.w,1/z.h],k:1.4+.22*i});}
+  gl.disable(gl.BLEND);
+  if(capas)return {luz:this.q.t,halo:(this.b[1]||this.b[0]).t,media:this.b.at(-1).t,uS};
+  const conFoto=!!fondo&&(onda>0||dentro>0);
+  if(conFoto){if(!this.foto){this.foto={t:gl.createTexture()};gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.foto.t);for(const [k,v] of [['MIN_FILTER',gl.LINEAR],['MAG_FILTER',gl.LINEAR],['WRAP_S',gl.CLAMP_TO_EDGE],['WRAP_T',gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+k],v);}
+   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.foto.t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,fondo);}
+  const v0=vivos[0]?.[0].v[0]||this.dv,v1=vivos[1]?.[0].v[0]||this.dv;
+  this.pasa('final',null,{l:this.q,b:this.b[1]||this.b[0],foto:conFoto?this.foto:this.dv,v0,v1,dos:vivos.length>1?1:0,conFoto:conFoto?1:0,uS,uE:f.uE,halo:.34*resplandor,brillo:1.6*brillo,oscuro,dentro,onda:onda*.07});
+  return c;
+ }
+ liberar(){
+  if(!this.ajeno){this.gl.getExtension('WEBGL_lose_context')?.loseContext();return;}
+  for(const m of this.mundos)if(m)for(const s of [m.v,m.p,m.a,m.x])s.forEach(x=>this.borrar(x));
+  [this.rz,this.dv,this.l,this.q,...(this.b||[])].forEach(x=>this.borrar(x));this.gl.deleteVertexArray(this.vao);
+  if(this.foto)this.gl.deleteTexture(this.foto.t);this.mundos=[null,null];this.forma=this.tam='';this.b=[];this.rz=this.dv=this.l=this.q=this.foto=null;}
+}
+Fluido.plan=plan;Fluido.MAXIMO=MAXIMO;
+return Fluido;
+})();
+export { Fluido };

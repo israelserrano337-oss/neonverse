@@ -1,5 +1,11 @@
 # Cambios
 
+## 2.12.0 — 01-01-2027
+- **Nueva visual «Fluido de partículas»** (Mallas → Partículas): en los golpes de la canción estallan manchas de luz en espejo y miles de trazos se van con la corriente. Sirve sola o **encima de las fotos**, usa tu paleta (o «Arcoíris») y se exporta igual que se ve.
+- Controles propios: golpes por ráfaga, espejos (cuatro, dos o ninguno), remolinos, duración de la luz y variación. Solo salen con este estilo.
+- La luz entra de forma gradual y baja sola cuando se enciende media pantalla: el mayor salto de brillo medido es de 8,3 por fotograma (límite 20), y nunca hay más de tres ráfagas por segundo.
+- El Auto Director todavía no la elige.
+
 ## 2.11.2 — 01-01-2027
 - **La paleta elegida ya no queda teñida por los filtros del Auto Director.** Al elegir una paleta se quitan sus filtros que cambian el color (Cyberpunk, Synthwave, Electric Blue, Ultraviolet y Thermal Vision); con «Synthwave» solo quedaba un 33 % de los colores elegidos. Se mantienen los de brillo y contraste y los filtros que añades tú. Se puede deshacer, y al generar el vídeo de nuevo vuelven.
 - Regenerar una sola escena conserva también los filtros de cada sección tal como estén.

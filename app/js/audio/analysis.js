@@ -132,6 +132,27 @@ export class Analysis {
     for (let j = 0; j < 3; j++) out['kickAge' + j] = k - j >= 0 ? t - D.kick.t[k - j] : 99;
     return out;
   }
+  /**
+   * Todos los golpes de la canción desde su primer compás, en tiempo de audio: la rejilla, ajustada al bombo real
+   * si cae a menos de 70 ms. Sigue una hora más allá del final, para la animación de los estudios en reposo.
+   */
+  beatGrid() {
+    if (this._grid) return this._grid;
+    const kicks = this._drums().kick.t, out = [], d0 = this.d.downbeat || 0, end = this.duration + 3600;
+    for (let i = 0, j = 0; ; i++) {
+      const t = this.beatTime(d0 + i);
+      if (!(t < end)) break;
+      while (j + 1 < kicks.length && Math.abs(kicks[j + 1] - t) <= Math.abs(kicks[j] - t)) j++;
+      out.push(kicks.length && Math.abs(kicks[j] - t) < 0.07 ? kicks[j] : t);
+    }
+    return (this._grid = out);
+  }
+  /** Cuánto suena en t (0..1): energía y graves del momento y energía de la sección. */
+  level(t) {
+    if (!this.synthetic && t > this.duration) return 0.6;
+    const o = this.at(t, this._lv || (this._lv = {}));
+    return Math.min(1, 0.45 * o.energy + 0.35 * o.bass + 0.3 * o.sectionEnergy * Math.min(1, o.energy * 4));
+  }
   /** Tiempo (s) de una posición de golpe (inversa de beatPos). */
   beatTime(pos) {
     const b = this.beats, n = b.length;

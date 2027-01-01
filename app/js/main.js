@@ -69,6 +69,7 @@ class App {
     catch (e) { msg('WebGL 2 no está disponible en este equipo/navegador.'); throw e; }
     // historial del espectro para los ecualizadores (mismo desfase y recorte que el resto del audio)
     this.engine.spectrumAt = (tt, out) => this.analysis.spectrumAt((this.store.project.audio?.trimStart || 0) + tt - (this.store.project.sync.offsetMs || 0) / 1000, out);
+    this.engine.music = () => this.musicMap();
     const info = this.engine.info();
     this.gpu = info;
     if (!this.prefs.quality) this.prefs.quality = /intel|hd graphics|uhd|mali|adreno|apple|swiftshader|llvmpipe/i.test(info.renderer) ? 'balanced' : 'quality';
@@ -195,6 +196,13 @@ class App {
     };
   }
 
+  /** La canción entera en tiempo de la línea de tiempo (para las visuales que necesitan todos los golpes, como el fluido). */
+  musicMap() {
+    const p = this.store.project, a = this.analysis, off = (p.sync.offsetMs || 0) / 1000 - (p.audio?.trimStart || 0), m = this._music;
+    if (m && m.a === a && m.off === off) return m;
+    return (this._music = { a, off, key: `m${(this._musicN = (this._musicN || 0) + 1)}`, beats: a.beatGrid().map((b) => b + off), level: (t) => a.level(t - off + 0.03) });
+  }
+
   // ---------------------------------------------------------------- bucle de render
   loop(now) {
     requestAnimationFrame(this.loop);
@@ -221,6 +229,7 @@ class App {
     try {
       this.engine.render({ t: st, comp, project: this.store.project, audioFor: this.audioFor(st), quality: q, width: this.pw, height: this.ph, target: null });
     } catch (e) { console.error(e); if (!this._renderErr) { this._renderErr = true; toast('Error de render: ' + e.message, true, 6000); } }
+    if (this.engine.pending) this._forceRender = true;
     if (this.player.playing && !document.hidden) this.adaptResolution(dt, cap);
     this.uiTick(t, dt, true);
   }

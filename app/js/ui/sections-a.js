@@ -149,7 +149,7 @@ function layerStudio(app, body, kind, opts = {}) {
     wrap.append(group('Controles', true, paramsForm(K.schema, params, (k, v, final) => {
       if (final) { app.store.settle('Ajuste de ' + K.label); return; }
       app.store.live(() => { selClip.params[k] = v; });
-    })));
+    }, { type: selClip.type })));
     app.setView('timeline');
     return wrap;
   }
@@ -169,7 +169,7 @@ function layerStudio(app, body, kind, opts = {}) {
     !has3D(p) ? note('Mientras la línea de tiempo no tenga túneles, mallas ni ecualizadores, estas capas (de todos los estudios, combinadas) son el fondo de todo el vídeo y se exportan tal cual.') : hint('La línea de tiempo ya tiene clips 3D: estas capas solo se usan si las añades con «➜ Añadir a la línea de tiempo».')));
   wrap.append(group('Tipo', true, typeGrid(K, active.type, (id) => { active.type = id; active.params = { ...(K.byId[id].defaults || {}), ...pickKeep(active.params) }; app.requestRender(); app.renderSection(); })));
   const params = withDefaults(K.schema, { ...(K.byId[active.type]?.defaults || {}), ...active.params });
-  wrap.append(group('Controles', true, paramsForm(K.schema, params, (k, v) => { active.params[k] = v; app.requestRender(); })));
+  wrap.append(group('Controles', true, paramsForm(K.schema, params, (k, v) => { active.params[k] = v; app.requestRender(); }, { type: active.type })));
   wrap.append(btnRow(
     button('➜ Añadir a la línea de tiempo', () => {
       const t = app.player.time; const beat = 60 / (app.analysis.bpm || 120);

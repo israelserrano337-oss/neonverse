@@ -82,7 +82,7 @@ export function btnRow(...b) { return el('div', { class: 'btn-row' }, ...b); }
 /**
  * Formulario a partir de un esquema.
  * onChange(key, value, final) — final=false: aplicar el valor; final=true: al soltar, crear el paso de deshacer.
- * extra: { photos: [...], palettes: [...] } para tipos especiales.
+ * extra: { photos: [...], palettes: [...] } para tipos especiales; type: tipo de la capa (controles con «only»).
  */
 export function paramsForm(schema, params, onChange, extra = {}) {
   const box = el('div', { class: 'params' });
@@ -90,7 +90,7 @@ export function paramsForm(schema, params, onChange, extra = {}) {
   // Con solo final=true, los paneles cerraban el paso de deshacer sin haber guardado el valor.
   const set = (key, x) => { onChange(key, x, false); onChange(key, x, true); };
   for (const p of schema) {
-    if (extra.skip?.includes(p.key)) continue;
+    if (extra.skip?.includes(p.key) || (p.only && p.only !== extra.type)) continue; // «only»: control propio de un tipo
     const v = params[p.key] ?? p.value;
     let ctl;
     if (p.type === 'toggle') ctl = toggle({ label: p.label, value: v, onChange: (x) => set(p.key, x) });

@@ -1,7 +1,9 @@
-// Partículas: 10 estilos calculados en el shader a partir de semillas (puros en t, miles de puntos baratos).
+// Partículas: 10 estilos calculados en el shader a partir de semillas (puros en t, miles de puntos baratos)
+// y el fluido, que simula una corriente de verdad (studios/fluid.js).
 import * as THREE from 'three';
 import { shaderMaterial, setCommon, COLOR_MODES } from '../engine/materials.js';
 import { hashInt } from '../core/util.js';
+import { fluidLayer, FLUID_PARAMS } from './fluid.js';
 
 const h = (i, salt = 0) => hashInt(i * 7919 + salt * 104729) / 4294967296;
 
@@ -15,6 +17,7 @@ export const PARTICLE_PARAMS = [
   { key: 'colorMode', label: 'Color', options: COLOR_MODES, value: 0 },
   { key: 'colorShift', label: 'Desplazar color', min: 0, max: 1, step: 0.01, value: 0 },
   { key: 'react', label: 'Reacción musical', min: 0, max: 2, step: 0.01, value: 1 },
+  ...FLUID_PARAMS,
 ];
 
 const STYLES = ['stardust', 'embers', 'snow', 'orbit', 'galaxy', 'sparks', 'bokeh', 'fireflies', 'rain', 'ripple'];
@@ -127,5 +130,8 @@ function build(style) {
 }
 
 const LABELS = { stardust: 'Polvo estelar', embers: 'Brasas', snow: 'Nieve de luz', orbit: 'Órbitas', galaxy: 'Galaxia', sparks: 'Chispas al ritmo', bokeh: 'Bokeh', fireflies: 'Luciérnagas', rain: 'Lluvia digital', ripple: 'Ondas al bombo' };
-export const PARTICLES = STYLES.map((id) => ({ id, label: LABELS[id], build: build(id), defaults: {} }));
+export const PARTICLES = [
+  ...STYLES.map((id) => ({ id, label: LABELS[id], build: build(id), defaults: {} })),
+  { id: 'fluid', label: 'Fluido de partículas', build: fluidLayer, defaults: { glow: 1, opacity: 1 } },
+];
 export const PARTICLE_BY_ID = Object.fromEntries(PARTICLES.map((x) => [x.id, x]));

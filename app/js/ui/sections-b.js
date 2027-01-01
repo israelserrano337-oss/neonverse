@@ -147,7 +147,7 @@ export function renderTimeline(app, body) {
   if (SCHEMAS[track]) {
     const [list, schema, byId] = SCHEMAS[track];
     body.append(select({ label: 'Tipo', options: list.map((x) => ({ value: x.id, label: x.label })), value: c.type, onChange: (v) => { app.store.commit('Cambiar tipo', () => { c.type = v; c.params = { ...(byId[v].defaults || {}) }; }); app.renderSection(); } }));
-    body.append(group('Parámetros', true, paramsForm(schema, withDefaults(schema, { ...(byId[c.type]?.defaults || {}), ...c.params }), onP)));
+    body.append(group('Parámetros', true, paramsForm(schema, withDefaults(schema, { ...(byId[c.type]?.defaults || {}), ...c.params }), onP, { type: c.type })));
   } else if (track === 'photos') {
     body.append(group('Foto, efecto y movimiento', true, paramsForm(PHOTO_CLIP_PARAMS, withDefaults(PHOTO_CLIP_PARAMS, c.params), onP, { photos: p.photos })),
       btnRow(button('Editar la foto en el estudio', () => { app.store.select({ photoId: c.params.photoId }); app.go('photos'); })));

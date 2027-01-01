@@ -88,6 +88,8 @@ void main(){
   gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }`;
 
+const NO_MUSIC = { key: 'none', beats: Array.from({ length: 7200 }, (_, i) => i * 0.5), level: () => 0.6 };
+
 class Slot {
   constructor(engine) {
     this.engine = engine;
@@ -96,6 +98,8 @@ class Slot {
     this.camera = new THREE.PerspectiveCamera(70, 9 / 16, 0.05, 400);
     this.pool = new Map(); // clipId -> { key, layer, track, unused }
   }
+  /** Quita una capa de la escena y libera lo que ocupa (también lo que no es de Three.js). */
+  drop(e) { this.scene.remove(e.layer.object); disposeObject(e.layer.object); e.layer.dispose?.(); }
   render(set, t, ctx, target) {
     const { project, audioFor, quality, aspect, renderHeight } = ctx;
     for (const e of this.pool.values()) e.used = false;
@@ -110,7 +114,7 @@ class Slot {
     cam.fov = clamp(fov * (1 - 0.02 * kp), 20, 130); cam.aspect = aspect; cam.updateProjectionMatrix();
     cam.position.set(sway[0], sway[1], -0.3 * kp);
     cam.lookAt(sway[0] * 0.2, sway[1] * 0.2, -30);
-    const env = { quality, aspect, fov: cam.fov, camSway: sway, renderHeight, pixelRatio: renderHeight / 960, photoTexture: ctx.photoTexture, spectrumAt: this.engine.spectrumAt };
+    const env = { quality, aspect, fov: cam.fov, camSway: sway, renderHeight, pixelRatio: renderHeight / 960, photoTexture: ctx.photoTexture, spectrumAt: this.engine.spectrumAt, engine: this.engine };
     const order = { photos: 0, tunnels: 0, meshes: 1, equalizers: 1.5, particles: 2 };
     for (const track of ['photos', 'tunnels', 'meshes', 'equalizers', 'particles']) {
       (set[track] || []).forEach((clip, idx) => {
@@ -126,7 +130,7 @@ class Slot {
         // una malla nueva en cada cambio de foto (con cambios en cada golpe eso eran tirones en el iPhone).
         const pid = track === 'photos' ? 'photo#' + idx : clip.id;
         let e = this.pool.get(pid);
-        if (e && e.key !== key) { this.scene.remove(e.layer.object); disposeObject(e.layer.object); this.pool.delete(pid); e = null; }
+        if (e && e.key !== key) { this.drop(e); this.pool.delete(pid); e = null; }
         if (!e) {
           const layer = track === 'photos' ? buildPhotoLayer(p, env) : CATALOG[track].byId[clip.type].build(p, env);
           e = { key, layer, track };
@@ -147,7 +151,7 @@ class Slot {
       if (!e.used) {
         e.layer.object.visible = false;
         e.age = (e.age || 0) + 1;
-        if (e.age > 240) { this.scene.remove(e.layer.object); disposeObject(e.layer.object); this.pool.delete(id); }
+        if (e.age > 240) { this.drop(e); this.pool.delete(id); }
       }
     }
     const r = this.engine.renderer;
@@ -155,7 +159,7 @@ class Slot {
     r.clear();
     r.render(this.scene, cam);
   }
-  clear() { for (const e of this.pool.values()) { this.scene.remove(e.layer.object); disposeObject(e.layer.object); } this.pool.clear(); }
+  clear() { for (const e of this.pool.values()) this.drop(e); this.pool.clear(); }
 }
 
 // RGB → NV12 (BT.601, rango limitado 16-235/16-240, como swscale por defecto). Salida RGBA8 de (W/4) × (H·1,5):
@@ -210,6 +214,8 @@ export class Engine {
     this.frame = 0;
     this.textures = new Map(); // photoId -> { texture, aspect, luma, w }
     this.spectrumAt = null; // (t, out) => espectro de 32 bandas en t (lo asigna la app)
+    this.music = () => NO_MUSIC; // todos los golpes de la canción y cuánto suena en cada momento (lo asigna la app)
+    this.pending = false; // una capa costosa no ha llegado a tiempo: la vista previa debe dibujar otra vez
     this.transPass = fsPass(TRANSITION_FRAG, { ...PAL_UNIFORMS, tA: { value: null }, tB: { value: null }, uP: { value: 0 }, uType: { value: 0 }, uDir: { value: 0 }, uInt: { value: 0.7 }, uTime: { value: 0 }, uAspect: { value: 1 }, uColor: { value: new THREE.Color() } });
     this.brightPass = fsPass(BRIGHT_FRAG, { tSrc: { value: null }, uThr: { value: 0.6 } });
     this.blurPass = fsPass(BLUR_FRAG, { tSrc: { value: null }, uDir: { value: new THREE.Vector2() } });
@@ -276,6 +282,7 @@ export class Engine {
     const w = f.width, h = f.height;
     this.ensureTargets(w, h, quality.bloomScale);
     this.frame++;
+    this.pending = false;
     const aspect = w / h;
     // Paleta (uniformes compartidos por todos los materiales)
     const palette = resolvePalette(project, comp.lighting, t, f.audioFor('lighting'));

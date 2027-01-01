@@ -86,6 +86,7 @@ varying vec2 vUv; varying vec3 vMean;
 vec3 vivid(float u){ vec3 c = layerColor(u + uShift, uMode); float m = max(c.r, max(c.g, c.b)); return pow(c / max(m, 1e-3), vec3(2.2)) * m; }
 `;
 const FRAG = COMMON + /* glsl */ `
+uniform float uSheen;
 void main(){
   vec2 q = mix(vUv, abs(vUv * 2.0 - 1.0), uFold); // espejos
   mat3 C = mat3(vivid(0.0), vivid(1.0 / 3.0), vivid(2.0 / 3.0));
@@ -97,6 +98,7 @@ void main(){
   // Exposición que conserva el tono: lo fuerte se queda en color en vez de quemarse en blanco, y lo tenue no vela el fondo
   float m = max(c.r, max(c.g, c.b)), k = 1.3 * (1.0 - exp(-1.25 * m * m / (m + 0.07)));
   c *= k / max(m, 1e-4);
+  c = mix(c, vec3(k), uSheen * smoothstep(0.55, 1.25, k)); // seda: reflejo claro en lo más brillante
   // alfa premultiplicado: lo negro deja ver la foto y lo brillante la tapa, así el color no se lava encima
   gl_FragColor = vec4(c, min(1.0, k)) * uOpacity;
 }`;
@@ -163,7 +165,7 @@ const layer = (kind) => () => {
   const light = ext(), halo = ext(), mean = ext();
   const mat = shaderMaterial({
     vertex: VERT, fragment: FRAGS[kind],
-    uniforms: { tLight: { value: light }, tHalo: { value: halo }, tMean: { value: mean }, uAuto: { value: 10 }, uFold: { value: new THREE.Vector2(1, 1) }, uPx: { value: new THREE.Vector2() }, uSoft: { value: 2.5 } },
+    uniforms: { tLight: { value: light }, tHalo: { value: halo }, tMean: { value: mean }, uAuto: { value: 10 }, uFold: { value: new THREE.Vector2(1, 1) }, uPx: { value: new THREE.Vector2() }, uSoft: { value: 2.5 }, uSheen: { value: kind === 'silk' ? 0.5 : 0 } },
   });
   Object.assign(mat, { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
@@ -186,7 +188,7 @@ const layer = (kind) => () => {
         : kind === 'smoke'
           ? { ...flow, num: clamp(3 * p.density, 1, 4), tam: clamp(p.size * 0.9, 0.3, 2.2), humo: clamp(p.spread, 0.3, 3) }
           : kind === 'silk'
-            ? { ...flow, acabado: 'seda', num: clamp(2 * p.density, 1, 4), tam: clamp(p.spread * 1.5, 0.5, 3), hilo: clamp(p.size, 0.4, 3), fuerza: 0.75 * flow.fuerza, rizos: 0.35 * p.swirl, ondea: p.swirl }
+            ? { ...flow, acabado: 'seda', subida: 12, num: clamp(2 * p.density, 1, 4), tam: clamp(p.spread * 1.5, 0.5, 3), hilo: clamp(p.size, 0.4, 3), fuerza: 0.75 * flow.fuerza, rizos: 0.35 * p.swirl, ondea: p.swirl }
             : { ...flow, num: clamp(3 * p.density, 1, 4), tam: clamp(p.size * 1.1, 0.3, 2.4), rizos: 0.4 * p.swirl, rastro: 0.8 * p.trail, humo: clamp(0.08 * p.spread, 0.02, 0.4) };
       const sign = JSON.stringify([music.key, p.every, react, draw]);
       try {
@@ -203,7 +205,7 @@ const layer = (kind) => () => {
       const u = mat.uniforms, beat = Math.min(1, a.kickPulse || 0) * Math.min(1, p.react);
       u.uFold.value.fromArray(sim.out.uS);
       u.uPx.value.set((1 + sim.out.uS[0]) * 0.004 * Math.min(1, H / W), (1 + sim.out.uS[1]) * 0.004 * Math.min(1, W / H)); // relieve: a la misma distancia en cualquier tamaño
-      u.uGlow.value = p.glow * (kind === 'metal' ? 0.87 + 0.22 * beat : (kind === 'silk' ? 0.74 : 0.92) + 0.14 * beat); // el metal refleja: la luz marca el golpe más que la forma
+      u.uGlow.value = p.glow * (kind === 'metal' ? 0.87 + 0.22 * beat : (kind === 'silk' ? 0.52 : 0.92) + 0.14 * beat); // el metal refleja: la luz marca el golpe más que la forma
       u.uOpacity.value = p.opacity; u.uShift.value = p.colorShift; u.uMode.value = p.colorMode;
       mesh.visible = true;
     },

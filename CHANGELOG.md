@@ -1,5 +1,11 @@
 # Cambios
 
+## 2.11.1 — 01-01-2027
+- **Corregido: la paleta elegida no se aplicaba al vídeo generado.** El Auto Director crea clips de luz con su propia paleta en cada sección, que cubren todo el vídeo y tapaban la del panel Paletas. Ahora, al tocar una paleta, editar un color o activar «Cambio automático», se aplica a todo el vídeo (se puede deshacer). Los clips de luz que añades tú conservan la suya, y cada clip de luz puede elegir «La del proyecto». Al generar el vídeo de nuevo vuelven las paletas por sección.
+- **Corregido: las listas y los interruptores no guardaban lo elegido** en Paletas (Degradado, Dirección, Cambio automático) ni al editar clips, fotos y transiciones.
+- **Los ecualizadores siguen tu paleta por defecto.** «Hielo y oro (original)» sigue disponible en Color. Los vídeos ya generados conservan el color que tuviera cada ecualizador.
+- Regenerar una sola escena ya no restablece las paletas del resto del vídeo.
+
 ## 2.11.0 — 28-12-2026
 - **«Fin de Año 2027» sigue la canción.** Los láseres cambian en cada tiempo (y de dibujo cada 4 compases); ecualizador circular y pantallas con el espectro; ondas, chorros de chispas y golpe de cámara con el bombo; un fuego artificial estalla en el golpe (más seguidos en los tramos fuertes); el público, el título y el año saltan al ritmo; confeti en los estribillos. La secuencia ya no se repite cada 12 s.
 

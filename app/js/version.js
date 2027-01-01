@@ -1,2 +1,2 @@
 // Generado por scripts/build-web.mjs a partir de package.json: no editar a mano
-export const APP_VERSION = '2.15.0';
+export const APP_VERSION = '2.15.1';

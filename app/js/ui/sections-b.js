@@ -71,9 +71,11 @@ export function renderMusic(app, body) {
     hint('Cambiar el inicio desplaza la música respecto a la composición: vuelve a generar con el Auto Director para reencajar.')));
   requestAnimationFrame(draw);
   // Reproductor
+  const soundLine = hint(app.soundInfo());
   body.append(group('Reproductor', true,
     btnRow(button('▶ / ❚❚', () => app.player.toggle()), button('■ Detener', () => app.player.stop()), button('⟲ Fragmento', () => $f('btn-loop').click())),
     slider({ label: 'Volumen', min: 0, max: 1, step: 0.01, value: app.player.volume, onInput: (v) => { app.player.setVolume(v); $f('volume').value = v; } }),
+    btnRow(button('🔊 ¿No se oye? Reactivar sonido', async () => { await app.reviveSound(); soundLine.textContent = app.soundInfo(); })), soundLine,
     loopEditor(app)));
   // Marcadores
   const ml = el('div', { class: 'list' });

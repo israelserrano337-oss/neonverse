@@ -1,5 +1,10 @@
 # Cambios
 
+## 2.15.1 — 01-01-2027
+- **iPhone: música sin sonido.** iOS puede dejar mudo el motor de audio de una app de la pantalla de inicio aunque la canción avance y la imagen siga el ritmo. Ahora la app estrena motor de audio al darle al play tras cargar una canción y en el primer toque al volver de segundo plano, sin perder la posición.
+- **Nuevo botón «¿No se oye? Reactivar sonido»** (Música → Reproductor). La primera vez reinicia el sonido; si se pulsa otra vez seguida, cambia a una salida alternativa, que se recuerda. Debajo se ve el estado del sonido.
+- Si el volumen de la app está a cero, avisa al darle al play.
+
 ## 2.15.0 — 01-01-2027
 - **iPhone: vista previa despejada.** Las etiquetas (sección, BPM y FPS) son ahora texto pequeño sin recuadros: en vertical ocupan el 9 % de la imagen en lugar del 46 %. «ESTUDIO» y la resolución ya no salen en el móvil.
 - **Toca la imagen para quitar las etiquetas**, y otra vez para que vuelvan; también en el ordenador. Se recuerda al abrir de nuevo. Los avisos de trabajo («ANALIZANDO…», «LEYENDO TRAMO…») se ven siempre.

@@ -2,13 +2,28 @@
 import { Analysis } from './analysis.js';
 import { analyze } from './analysis-core.js';
 
-let ctx = null;
+let ctx = null, stale = false;
 export function audioContext() {
   if (!ctx) {
     const AC = window.AudioContext || window.webkitAudioContext;
-    ctx = new AC({ latencyHint: 'interactive' });
+    const c = ctx = new AC({ latencyHint: 'interactive' });
+    // «interrupted» (solo iOS): otra app o una llamada se quedó con el sonido
+    c.onstatechange = () => { if (c === ctx && c.state === 'interrupted') stale = true; };
   }
   return ctx;
+}
+/**
+ * iOS, sobre todo en apps de la pantalla de inicio, puede dejar mudo el contexto de audio: sigue en «running» y su reloj
+ * avanza, pero no sale sonido, y desde JavaScript no se nota. Lo único que lo arregla es crear otro al tocar la pantalla.
+ * staleAudio() marca el actual como dudoso; renewAudio(), llamado dentro de un toque, lo cierra (audioContext() creará otro).
+ */
+export function staleAudio() { stale = true; }
+export function renewAudio() {
+  if (!stale) return false;
+  const old = ctx;
+  ctx = null; stale = false;
+  if (old) { old.onstatechange = null; try { old.close()?.catch?.(() => {}); } catch {} }
+  return true;
 }
 
 export async function decodeAudio(arrayBuffer) {

@@ -4,8 +4,8 @@ import { APP_VERSION } from './version.js';
 import { MediaStore } from './core/media.js';
 import { uid, debounce, clamp, formatTime, deepClone, schemaDefaults } from './core/util.js';
 import { Player } from './audio/player.js';
-import { decodeAudio, analyzeBuffer, audioContext } from './audio/loader.js';
-import { longLimits, isLong, probeDuration, extractSegment, encodeWav } from './audio/segment.js';
+import { decodeAudio, analyzeBuffer, audioContext, staleAudio } from './audio/loader.js';
+import { longLimits, isLong, probeDuration, extractSegment, encodeWav, isIOSDevice } from './audio/segment.js';
 import { CrashGuard, OPS } from './core/crashguard.js';
 import { SyntheticAnalysis, BAND_NAMES } from './audio/analysis.js';
 import { Engine } from './engine/Engine.js';
@@ -114,7 +114,12 @@ class App {
     if (this.phone) document.getElementById('timeline-dock').classList.add('collapsed');
     if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Sin modo sin conexión', e));
     // al volver a la app tras bloquear el iPhone, el contexto de audio puede quedar suspendido
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && this.player.playing) audioContext().resume?.(); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) { if (isIOSDevice()) staleAudio(); } else if (this.player.playing) { if (this.player.route === 'web') audioContext().resume?.(); else this.player.play(this.player.time); }
+    });
+    // antes de que el botón tocado haga lo suyo: si el sonido puede estar mudo, se estrena (solo vale dentro de un toque)
+    document.addEventListener('click', () => this.player.wake(), true);
+    if (this.prefs.audioRoute === 'element') this.player.route = 'element';
   }
 
   /** Etiquetas sobre la vista previa: tocar la imagen las quita o las devuelve, y se recuerda. */
@@ -352,11 +357,39 @@ class App {
     bu.title = u ? `Deshacer: ${u.label} (Ctrl+Z)` : 'Nada que deshacer';
     br.title = r ? `Rehacer: ${r.label} (Ctrl+Y)` : 'Nada que rehacer';
   }
+  togglePlay() {
+    if (this.player.route === 'web') audioContext().resume?.();
+    if (!this.player.playing && this.audioBuffer && this.player.volume < 0.03) toast('El volumen está a cero: súbelo en Música → Reproductor', false, 4000);
+    this.player.toggle();
+  }
   updateTransport() {
     const b = document.getElementById('btn-play');
     b.textContent = this.player.playing ? '❚❚' : '▶';
     b.classList.toggle('playing', this.player.playing);
     document.getElementById('btn-loop').classList.toggle('on', this.player.loop.enabled);
+  }
+
+  // ---------------------------------------------------------------- sonido
+  /** «¿No se oye?»: la primera vez reinicia el sonido; si se pulsa otra vez seguida, cambia de salida (Web Audio ↔ <audio>). */
+  async reviveSound() {
+    const p = this.player, again = performance.now() - (this._revived ?? -1e9) < 60000;
+    this._revived = performance.now();
+    if (!this.audioBuffer) { toast('Carga primero una canción'); return; }
+    if (p.volume < 0.05) { p.setVolume(0.9); document.getElementById('volume').value = 0.9; }
+    try { if (navigator.audioSession) { navigator.audioSession.type = 'auto'; navigator.audioSession.type = 'playback'; } } catch {}
+    const t = p.time;
+    p.pause();
+    staleAudio(); p.wake();
+    if (again) { p.setRoute(p.route === 'web' ? 'element' : 'web'); this.prefs.audioRoute = p.route; this.savePrefs(); }
+    await p.play(t);
+    toast(again ? `Salida ${p.route === 'element' ? 'alternativa' : 'normal'} activada` : 'Sonido reiniciado. Si sigue sin oírse, pulsa otra vez.', false, 4000);
+  }
+  /** Una línea para saber qué pasa si no se oye. */
+  soundInfo() {
+    const p = this.player;
+    if (!this.audioBuffer) return 'Sin canción';
+    const s = navigator.audioSession?.state;
+    return `Salida ${p.route === 'element' ? 'alternativa' : `normal · ${audioContext().state} · ${audioContext().sampleRate} Hz`}${s ? ` · sesión ${s}` : ''} · volumen ${Math.round(p.volume * 100)} %`;
   }
 
   // ---------------------------------------------------------------- medios
@@ -430,6 +463,7 @@ class App {
   async setAudioBuffer(decoded, analyze = true) {
     this.audioBuffer = decoded;
     this.player.setBuffer(decoded);
+    if (isIOSDevice()) staleAudio(); // el contexto nació al leer el archivo, no al tocar: mejor otro al darle al play
     if (analyze) {
       this.hudNotice('ANALIZANDO…');
       const t0 = performance.now();
@@ -741,7 +775,7 @@ class App {
 
   bindUI() {
     const $ = (id) => document.getElementById(id);
-    $('btn-play').onclick = () => { audioContext().resume?.(); this.player.toggle(); };
+    $('btn-play').onclick = () => this.togglePlay();
     $('btn-stop').onclick = () => { this.player.stop(); this.updateTransport(); this.requestRender(); };
     $('btn-loop').onclick = () => {
       const l = this.player.loop;
@@ -797,7 +831,7 @@ class App {
       if (mod && k === 'z' && !e.shiftKey) { e.preventDefault(); this.actions.undo(); }
       else if (mod && (k === 'y' || (k === 'z' && e.shiftKey))) { e.preventDefault(); this.actions.redo(); }
       else if (mod && k === 's') { e.preventDefault(); this.saveToLibrary(); }
-      else if (k === ' ') { e.preventDefault(); audioContext().resume?.(); this.player.toggle(); }
+      else if (k === ' ') { e.preventDefault(); this.togglePlay(); }
       else if (k === 'delete' || k === 'backspace') { if (this.store.selection.clipId) { e.preventDefault(); this.actions.remove(); } }
       else if (k === 's' && !mod) this.actions.split();
       else if (k === 'd' && !mod) this.actions.duplicate();

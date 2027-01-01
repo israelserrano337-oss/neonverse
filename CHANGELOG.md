@@ -1,5 +1,9 @@
 # Cambios
 
+## 2.16.1 — 02-01-2027
+- **Fotos al ritmo sin destello.** Al entrar una foto con zoom en cada golpe, una cara clara llenaba el cuadro y toda la imagen se aclaraba de un fotograma al siguiente (hasta 31 de 255 en un vídeo del iPhone). Ahora la luz se iguala con la parte de la foto que se ve: el zoom se nota igual, pero sin destello.
+- **Sin franjas en los bordes.** Con el vaivén de la cámara o un giro, la foto a pantalla completa dejaba ver unos píxeles del fondo a un lado. Ahora crece lo justo para cubrir siempre el cuadro. El glitch tampoco deja huecos negros.
+
 ## 2.16.0 — 02-01-2027
 - **Nueva visual: seda de neón** (Mallas → Partículas). Cintas de tela finísima que la corriente abre, ondula y pliega en cada golpe, con brillo por zonas como la seda. Es luz, como el fluido: deja ver las fotos. «Tamaño» cambia el grosor de los hilos, «Dispersión» el de las cintas y «Remolinos» cuánto ondulan.
 - El Auto Director también la usa, sobre todo en trance, cosmic y electric dreams. Los proyectos ya creados no cambian.

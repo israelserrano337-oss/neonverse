@@ -114,7 +114,8 @@ class Slot {
     cam.fov = clamp(fov * (1 - 0.02 * kp), 20, 130); cam.aspect = aspect; cam.updateProjectionMatrix();
     cam.position.set(sway[0], sway[1], -0.3 * kp);
     cam.lookAt(sway[0] * 0.2, sway[1] * 0.2, -30);
-    const env = { quality, aspect, fov: cam.fov, camSway: sway, renderHeight, pixelRatio: renderHeight / 960, photoTexture: ctx.photoTexture, spectrumAt: this.engine.spectrumAt, engine: this.engine };
+    cam.updateMatrixWorld();
+    const env = { quality, aspect, fov: cam.fov, camera: cam, camSway: sway, renderHeight, pixelRatio: renderHeight / 960, photoTexture: ctx.photoTexture, spectrumAt: this.engine.spectrumAt, engine: this.engine };
     const order = { photos: 0, tunnels: 0, meshes: 1, equalizers: 1.5, particles: 2 };
     for (const track of ['photos', 'tunnels', 'meshes', 'equalizers', 'particles']) {
       (set[track] || []).forEach((clip, idx) => {
@@ -262,7 +263,7 @@ export class Engine {
     tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = true;
     tex.anisotropy = 1;
     tex.userData.shared = true;
-    this.textures.set(id, { texture: tex, aspect: img.w / img.h, luma: img.luma, w: img.w });
+    this.textures.set(id, { texture: tex, aspect: img.w / img.h, luma: img.luma, grid: img.grid, w: img.w });
     // Subida a la GPU ahora (no en el primer fotograma en que aparece la foto: evita el tirón) y, si el lienzo
     // no está en caché, se libera su memoria. Si se pierde el contexto, las fotos se vuelven a decodificar.
     if (!this.lost) {

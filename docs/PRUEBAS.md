@@ -6,6 +6,7 @@
 | Interfaz | `python3 qa/smoke.py` | Chrome real: arranque, 14 secciones, carga de música y fotos, Auto Director, reproducción, historial, cero errores de consola |
 | Etiquetas de la vista previa | `python3 qa/hud.py` | iPhone emulado: tapan poco, se quitan y vuelven al tocar la imagen, se recuerda al abrir de nuevo y los avisos de trabajo se ven siempre |
 | Sonido | `python3 qa/sound.py` | iPhone emulado: llega señal a los altavoces al cargar tres canciones, al volver de segundo plano y con «¿No se oye?». El silencio propio de iOS solo se puede comprobar en un iPhone |
+| Fotos en cada golpe | `python3 qa/beat_photos.py [transición…]` | Beat-Sync con retratos claros: sin destello al entrar cada foto y sin bordes descubiertos |
 | Vista previa igual que el vídeo | `python3 qa/preview_match.py` | Fluido, humo, metal y seda: mismo brillo a 180 y a 1080 píxeles de ancho |
 | Seguridad fotosensible | `python3 qa/safety.py [pista|tipo]` | Cada túnel (también a velocidad alta), malla, partícula, transición, efecto y efecto de foto por separado con música real: salto de brillo < 20/255 por fotograma y < 25 en 3 |
 | Vídeo exportado | `python3 qa/brightness.py video.mp4` | Brillo por fotograma de un MP4 real |

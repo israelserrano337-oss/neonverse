@@ -76,8 +76,8 @@ export class MediaStore {
     const ctx = canvas.getContext('2d');
     ctx.drawImage(bmp, 0, 0, w, h);
     bmp.close?.();
-    const luma = measureLuma(canvas);
-    const out = { canvas, w, h, luma, srcW, srcH };
+    const grid = lumaGrid(canvas), luma = grid.reduce((a, b) => a + b, 0) / grid.length;
+    const out = { canvas, w, h, luma, grid, srcW, srcH };
     // Solo se guardan las miniaturas: las imágenes grandes van a la GPU y su lienzo se libera
     // (Safari en iPhone limita la memoria total de lienzos; con muchas fotos se quedaban en negro o la app se cerraba).
     if (max <= 256) this.images.set(key, out); else out.disposable = true;
@@ -128,13 +128,12 @@ async function decodeImage(blob) {
 }
 
 /** Luminancia media perceptual (0..1) para igualar el brillo de las fotos. */
-export function measureLuma(canvas) {
+/** Brillo de la foto por zonas: 48×48 valores de 0 a 1, de arriba abajo. */
+export function lumaGrid(canvas) {
   const c = document.createElement('canvas');
   c.width = 48; c.height = 48;
   const x = c.getContext('2d', { willReadFrequently: true });
   x.drawImage(canvas, 0, 0, 48, 48);
   const d = x.getImageData(0, 0, 48, 48).data;
-  let s = 0;
-  for (let i = 0; i < d.length; i += 4) s += (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255;
-  return s / (d.length / 4);
+  return Float32Array.from({ length: 2304 }, (_, i) => (0.2126 * d[i * 4] + 0.7152 * d[i * 4 + 1] + 0.0722 * d[i * 4 + 2]) / 255);
 }

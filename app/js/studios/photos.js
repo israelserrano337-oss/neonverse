@@ -102,7 +102,7 @@ vec2 cropUV(vec2 uv){
   vec2 c = uv - 0.5; c = mat2(cos(uURot), -sin(uURot), sin(uURot), cos(uURot)) * c; c /= uZoom; c += 0.5 + uUVOff;
   return uCrop.xy + c * uCrop.zw;
 }
-vec3 tex(vec2 uv){ vec2 q = cropUV(uv); if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return vec3(0.0); return texture2D(uTex, q).rgb; }
+vec3 tex(vec2 uv){ vec2 q = cropUV(uv); q = 1.0 - abs(1.0 - abs(q)); return texture2D(uTex, q).rgb; } // fuera de la foto, su reflejo: un glitch no deja huecos negros
 float maskA(vec2 uv){
   vec2 c = (uv - 0.5) * vec2(uAspect, 1.0); float m = 1.0;
   if (abs(uMask - 1.0) < 0.5) { vec2 d = abs(c) - vec2(uAspect * 0.5 - 0.08, 0.42); m = 1.0 - smoothstep(0.0, 0.01, length(max(d, 0.0)) - 0.08); }
@@ -191,6 +191,27 @@ void main(){
 const PTS_FRAG = /* glsl */ `
 varying vec3 vC; varying float vA; uniform float uOpacity;
 void main(){ vec2 c = gl_PointCoord - 0.5; float m = smoothstep(0.5, 0.2, length(c)); gl_FragColor = vec4(vC * 1.2, m * vA * uOpacity); }`;
+
+/** Brillo medio (0 a 1) del trozo de foto entre x0-x1 e y0-y1 (0 a 1, desde arriba), con la tabla de lumaGrid. */
+export function lumaIn(grid, x0, y0, x1, y1) {
+  const N = Math.round(Math.sqrt(grid.length)), at = (v) => clamp(v * N - 0.5, 0, N - 1);
+  let s = 0;
+  for (let j = 0; j < 12; j++) for (let i = 0; i < 12; i++) {
+    const x = at(x0 + (x1 - x0) * (i + 0.5) / 12), y = at(y0 + (y1 - y0) * (j + 0.5) / 12), a = Math.floor(x), b = Math.floor(y), c = Math.min(N - 1, a + 1), d = Math.min(N - 1, b + 1), u = x - a, v = y - b;
+    s += (grid[b * N + a] * (1 - u) + grid[b * N + c] * u) * (1 - v) + (grid[d * N + a] * (1 - u) + grid[d * N + c] * u) * v;
+  }
+  return s / 144;
+}
+const center = new THREE.Vector3();
+/** Medio ancho y medio alto que necesita una foto girada (rx, ry) y descentrada para cubrir todo el cuadro. */
+export function coverSize(tx, ty, { x, y, z }, rx, ry) {
+  const sx = Math.abs(Math.sin(rx)), sy = Math.abs(Math.sin(ry)); let X = tx * z, Y = ty * z;
+  for (let i = 0; i < 4; i++) {
+    const nx = (tx * (z + Y * sx) + Math.abs(x)) / Math.max(0.3, Math.cos(ry) - tx * sy), ny = (ty * (z + X * sy) + Math.abs(y)) / Math.max(0.3, Math.cos(rx) - ty * sx);
+    X = nx; Y = ny;
+  }
+  return [X * 1.004, Y * 1.004]; // el giro mínimo de la cámara
+}
 
 /** Construye la capa de una foto. env.photoTexture(id) → { texture, aspect, luma } o null si aún carga. */
 export function buildPhotoLayer(p, env) {
@@ -290,13 +311,25 @@ export function buildPhotoLayer(p, env) {
       }
       const par = (p.parallax ?? 0) + (fxId === 'parallax' ? A : 0);
       const cam = env.camSway || [0, 0];
-      plane.scale.set(w * sc * hitScale, hgt * sc * hitScale, 1);
       group.position.set((p.offsetX ?? 0) * hw - cam[0] * par * 0.8, (p.offsetY ?? 0) * hh - cam[1] * par * 0.8, -D + dz);
       group.rotation.set(rx + cam[1] * par * 0.06, ry + cam[0] * par * 0.06, ((p.rotate ?? 0) * Math.PI) / 180);
+      // A pantalla completa la foto crece lo justo para llegar siempre a los bordes: con el vaivén de la cámara o un giro
+      // asomaba una franja del fondo. Lo que crece se quita del zoom, así que el encuadre no cambia.
+      if (fxId === 'parallax') offX -= cam[0] * 0.02 * A;
+      zoom *= 1 + 0.05 * kpP;
+      let grow = 1;
+      if (cover && !p.framed && (p.mask || 'none') === 'none' && !p.rotate && !p.offsetX && !p.offsetY && (p.scale ?? 1) >= 1 && env.camera) {
+        center.copy(group.position).applyMatrix4(env.camera.matrixWorldInverse); center.z = -center.z;
+        const [X, Y] = coverSize(Math.tan(fov / 2) * env.aspect, Math.tan(fov / 2), center, group.rotation.x, group.rotation.y);
+        grow = clamp(Math.max(2 * X / (w * sc * hitScale), 2 * Y / (hgt * sc * hitScale)), 1, 2);
+      }
+      plane.scale.set(w * sc * hitScale * grow, hgt * sc * hitScale * grow, 1);
+      // el zoom mínimo que deja sitio para el desplazamiento: sin él se veía el negro de fuera de la foto
+      zoom = Math.max(zoom / grow, cover ? 1 / (1 - 2 * Math.min(0.2, Math.max(Math.abs(offX), Math.abs(offY)))) : 0);
       u.uCrop.value.set(cx, 1 - cy - ch, cw, ch);
-      u.uZoom.value = zoom * (1 + 0.05 * kpP);
+      u.uZoom.value = zoom;
       u.uURot.value = 0;
-      u.uUVOff.value.set(offX + (fxId === 'parallax' ? -cam[0] * 0.02 * A : 0), offY);
+      u.uUVOff.value.set(offX, offY);
       u.uFx.value = fx; u.uFxAmt.value = A; u.uDepthAmt.value = fxId === 'depth' ? A * Math.min(w, hgt) * 0.35 : 0;
       u.uProg.value = prog; u.uLocal.value = local; u.uTime.value = t;
       u.uBass.value = (a.bassSoft ?? a.bass ?? 0) * (p.react ?? 1); u.uBeat.value = (a.beat || 0) * (p.react ?? 1); u.uTreble.value = (a.treble || 0) * (p.react ?? 1);
@@ -304,7 +337,14 @@ export function buildPhotoLayer(p, env) {
       u.uHitFlash.value = p.hitFx === 'flash' ? 0.06 * hk : 0; // limitado: no supera ~15/255 aunque se repita en cada golpe
       u.uMask.value = MASK_INDEX[p.mask] ?? 0; u.uAspect.value = (w * sc) / (hgt * sc);
       // Igualación de brillo; con cambios en cada golpe (matchLuma) más fuerte: todas las fotos quedan con el mismo brillo medio
-      u.uGain.value = p.autoExposure !== false && ph.luma ? (p.matchLuma ? clamp(0.34 / Math.max(0.03, ph.luma), 0.4, 2.5) : clamp(0.36 / Math.max(0.05, ph.luma), 0.6, 1.5)) : 1;
+      // y cuenta solo lo que se ve: al entrar con zoom, una cara clara llena el cuadro y sería un destello en cada golpe
+      let seen = ph.luma;
+      if (p.matchLuma && ph.grid && !p.framed) {
+        const rx = 0.5 * cw / zoom * Math.min(1, 2 * hw / (w * sc * hitScale * grow)), ry = 0.5 * ch / zoom * Math.min(1, 2 * hh / (hgt * sc * hitScale * grow));
+        const mx = cx + cw * (0.5 + offX), my = cy + ch * (0.5 - offY);
+        seen = lumaIn(ph.grid, mx - rx, my - ry, mx + rx, my + ry);
+      }
+      u.uGain.value = p.autoExposure !== false && ph.luma ? (p.matchLuma ? clamp((seen === ph.luma ? 0.34 : 0.38) / Math.max(0.03, seen), 0.4, 2.5) : clamp(0.36 / Math.max(0.05, ph.luma), 0.6, 1.5)) : 1;
       u.uBright.value = (p.brightness ?? 1) * (p.level ?? 1); u.uContrast.value = p.contrast ?? 1; u.uSat.value = p.saturation ?? 1;
       u.uFA.value = FILTER_IDS.indexOf(p.filterA); u.uFB.value = FILTER_IDS.indexOf(p.filterB);
       u.uFAAmt.value = p.filterAAmount ?? 0; u.uFBAmt.value = p.filterBAmount ?? 0;

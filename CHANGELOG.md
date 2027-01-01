@@ -1,5 +1,11 @@
 # Cambios
 
+## 2.13.0 — 01-01-2027
+- **Nueva visual «Humo de neón»** (Mallas → Partículas): la misma corriente que el fluido, pero en tinta suave con volumen y bordes encendidos. Sirve sola o encima de las fotos. «Dispersión» decide cuánto se deshilacha.
+- **El Auto Director usa el fluido y el humo**: al menos en una escena de cada vídeo, donde la música suena fuerte, y nunca en dos seguidas. El túnel y la malla quedan de fondo; sobre fotos y ecualizadores va más transparente. Con «Densidad de partículas» a cero no salen.
+- **Estudios: lo que eliges se queda solo.** Al entrar en Mallas sigue habiendo un ejemplo, pero desaparece al elegir un estilo. La ✕ quita la capa de verdad (antes volvía a aparecer otra).
+- **iPhone: menos hueco bajo el menú.** iOS deja la ventana 59 puntos más corta que la pantalla; la app reservaba además sitio para la raya de inicio, que ya cae fuera. Se recuperan unos 34 puntos y la franja toma el color del menú. En Ajustes → Estabilidad se ven las medidas.
+
 ## 2.12.0 — 01-01-2027
 - **Nueva visual «Fluido de partículas»** (Mallas → Partículas): en los golpes de la canción estallan manchas de luz en espejo y miles de trazos se van con la corriente. Sirve sola o **encima de las fotos**, usa tu paleta (o «Arcoíris») y se exporta igual que se ve.
 - Controles propios: golpes por ráfaga, espejos (cuatro, dos o ninguno), remolinos, duración de la luz y variación. Solo salen con este estilo.

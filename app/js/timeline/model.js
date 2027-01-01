@@ -48,6 +48,20 @@ export function evaluate(project, t) {
   return { A, B, transition, progress, lighting: { current, previous }, effects: activeIn(tr.effects, t) };
 }
 
+// Capas de ejemplo de los estudios: la primera vez que se entra hay algo que ver, pero no se mezclan con lo que se elige.
+const PAIRED = ['meshes', 'particles']; // se editan en la misma sección: el ejemplo de una sobraba al elegir en la otra
+/** Primera visita a un estudio vacío: pone una capa de ejemplo. Si el usuario lo vació después, se queda vacío. */
+export function seedStudio(studio, kind, make) {
+  const seen = studio.seen || (studio.seen = []);
+  if (!studio[kind].length && !seen.includes(kind)) studio[kind].push({ ...make(), example: true });
+  if (!seen.includes(kind)) seen.push(kind);
+}
+/** El usuario ha elegido esta capa: deja de ser un ejemplo y se quitan los ejemplos que nadie pidió. */
+export function keepChosen(studio, kind, layer) {
+  delete layer.example;
+  if (PAIRED.includes(kind)) for (const k of PAIRED) studio[k] = studio[k].filter((l) => !l.example);
+}
+
 /** Composición de estudio: lo que se edita en un estudio, sin línea de tiempo (vista previa en solitario). */
 export function studioComposition(studio, kinds, t) {
   const A = { photos: [], tunnels: [], meshes: [], equalizers: [], particles: [] };

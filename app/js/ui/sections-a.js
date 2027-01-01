@@ -11,7 +11,7 @@ import { EQUALIZERS, EQ_PARAMS, EQ_BY_ID } from '../studios/equalizers.js';
 import { PHOTO_SETTINGS, PHOTO_CLIP_PARAMS, PHOTO_FX } from '../studios/photos.js';
 import { FILTERS } from '../studios/effects.js';
 import { TRANSITIONS, TRANSITION_PARAMS } from '../studios/transitions.js';
-import { addClip, has3D } from '../timeline/model.js';
+import { addClip, has3D, seedStudio, keepChosen } from '../timeline/model.js';
 import { BS_MODES, BS_TRANSITIONS, BS_LOOKS, modeAt } from '../beatsync/BeatSync.js';
 import { SLIDE_EVERY, SLIDE_LOOKS, SLIDE_HITFX, isHitMode } from '../timeline/slideshow.js';
 
@@ -153,23 +153,30 @@ function layerStudio(app, body, kind, opts = {}) {
     app.setView('timeline');
     return wrap;
   }
+  const newLayer = (type, extra) => ({ id: uid('st'), type, params: { ...(K.byId[type].defaults || {}), ...extra } });
+  seedStudio(p.studio, kind, () => newLayer(K.list[0].id));
   const layers = p.studio[kind];
-  if (!layers.length) layers.push({ id: uid('st'), type: K.list[0].id, params: { ...(K.list[0].defaults || {}) } });
-  const active = layers.find((l) => l.id === opts.activeId?.[kind]) || layers[0];
+  const active = layers.find((l) => l.id === opts.activeId?.[kind]) || layers[0] || null;
+  const activate = (l) => { app._studioActive = { ...(app._studioActive || {}), [kind]: l.id }; };
   const list = el('div', { class: 'layer-list' });
   layers.forEach((l, i) => {
-    list.append(el('div', { class: 'layer-item' + (l === active ? ' active' : ''), onclick: () => { app._studioActive = { ...(app._studioActive || {}), [kind]: l.id }; app.renderSection(); } },
+    list.append(el('div', { class: 'layer-item' + (l === active ? ' active' : ''), onclick: () => { activate(l); app.renderSection(); } },
       el('span', { class: 'name' }, `${i + 1}. ${K.byId[l.type]?.label || l.type}`),
       el('button', { title: l.hidden ? 'Mostrar' : 'Ocultar', onclick: (e) => { e.stopPropagation(); l.hidden = !l.hidden; app.requestRender(); app.renderSection(); } }, l.hidden ? '◌' : '◉'),
       el('button', { title: 'Eliminar capa', onclick: (e) => { e.stopPropagation(); p.studio[kind] = layers.filter((x) => x !== l); app.requestRender(); app.renderSection(); } }, '✕')));
   });
   wrap.append(group(`Capas superpuestas (${layers.length}/${K.max})`, true, list,
-    btnRow(button(`＋ Añadir capa de ${K.label}`, () => { if (layers.length >= K.max) return toast(`Máximo ${K.max} capas`, true); const t = K.list[(layers.length * 3) % K.list.length]; layers.push({ id: uid('st'), type: t.id, params: { ...(t.defaults || {}), opacity: 0.6 } }); app._studioActive = { ...(app._studioActive || {}), [kind]: layers.at(-1).id }; app.requestRender(); app.renderSection(); })),
-    hint('Las capas se dibujan una encima de otra.'),
+    btnRow(button(`＋ Añadir capa de ${K.label}`, () => { if (layers.length >= K.max) return toast(`Máximo ${K.max} capas`, true); const t = K.list[(layers.length * 3) % K.list.length]; const l = newLayer(t.id, layers.length ? { opacity: 0.6 } : {}); layers.push(l); for (const x of layers) delete x.example; keepChosen(p.studio, kind, l); activate(l); app.requestRender(); app.renderSection(); })),
+    hint(layers.length ? 'Las capas se dibujan una encima de otra.' : 'Sin capas: toca un estilo de abajo para añadirlo.'),
     !has3D(p) ? note('Mientras la línea de tiempo no tenga túneles, mallas ni ecualizadores, estas capas (de todos los estudios, combinadas) son el fondo de todo el vídeo y se exportan tal cual.') : hint('La línea de tiempo ya tiene clips 3D: estas capas solo se usan si las añades con «➜ Añadir a la línea de tiempo».')));
-  wrap.append(group('Tipo', true, typeGrid(K, active.type, (id) => { active.type = id; active.params = { ...(K.byId[id].defaults || {}), ...pickKeep(active.params) }; app.requestRender(); app.renderSection(); })));
+  wrap.append(group('Tipo', true, typeGrid(K, active?.type, (id) => {
+    let l = active;
+    if (l) { l.type = id; l.params = { ...(K.byId[id].defaults || {}), ...pickKeep(l.params) }; } else layers.push(l = newLayer(id));
+    keepChosen(p.studio, kind, l); activate(l); app.requestRender(); app.renderSection();
+  })));
+  if (!active) return wrap;
   const params = withDefaults(K.schema, { ...(K.byId[active.type]?.defaults || {}), ...active.params });
-  wrap.append(group('Controles', true, paramsForm(K.schema, params, (k, v) => { active.params[k] = v; app.requestRender(); }, { type: active.type })));
+  wrap.append(group('Controles', true, paramsForm(K.schema, params, (k, v) => { active.params[k] = v; delete active.example; app.requestRender(); }, { type: active.type })));
   wrap.append(btnRow(
     button('➜ Añadir a la línea de tiempo', () => {
       const t = app.player.time; const beat = 60 / (app.analysis.bpm || 120);

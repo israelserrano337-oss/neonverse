@@ -16,6 +16,7 @@ import { EXPORT_PRESETS, RESOLUTIONS, QUALITIES, DURATIONS, STARTS, ENCODERS, ou
 import { clipLabel } from '../timeline/TimelineView.js';
 import { isIOS, shareVideo } from '../export/mobile.js';
 import { CrashGuard, OPS } from '../core/crashguard.js';
+import { readViewport, missingStrip } from './viewport.js';
 import { longLimits } from '../audio/segment.js';
 import { removeClip, splitClip, duplicateClip, has3D, studioBackground } from '../timeline/model.js';
 
@@ -342,11 +343,13 @@ export function renderSettings(app, body) {
   {
     const cr = CrashGuard.crashes(), er = CrashGuard.errors();
     const fmtD = (t) => new Date(t).toLocaleString('es-ES');
+    const vp = readViewport(), strip = missingStrip(vp);
     body.append(group('Estabilidad (anticierres)', false,
       el('p', { class: 'hint' }, 'Antes de cada operación pesada (cargar música o fotos, abrir un proyecto, exportar) se guarda el proyecto y se deja una marca. Si la app se cierra a mitad (p. ej. iOS sin memoria), al volver se arranca en modo seguro y puedes abrir el proyecto sin lo que causó el cierre.'),
       app.safeMode ? note('Modo seguro activo en esta sesión (vista previa en «Rendimiento»).') : null,
       el('p', { class: 'hint' }, cr.length ? `Cierres detectados: ${cr.length} · último: ${OPS[cr[cr.length - 1].op] || cr[cr.length - 1].op} (${fmtD(cr[cr.length - 1].t)})` : 'Sin cierres detectados.'),
       el('p', { class: 'hint' }, er.length ? `Errores evitados: ${er.length} · último: ${er[er.length - 1].msg}` : 'Sin errores registrados.'),
+      el('p', { class: 'hint' }, `Pantalla ${vp.screenW}×${vp.screenH} · ventana ${vp.innerW}×${vp.innerH} · barra de estado ${vp.safeTop}${strip ? ` · franja de ${strip} bajo el menú (fallo de iOS, compensado)` : ''}`),
       (cr.length || er.length) ? btnRow(button('Borrar registro', () => { CrashGuard.clear(); app.renderSection(); })) : null));
   }
   body.append(group('Proyecto', true,

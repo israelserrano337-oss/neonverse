@@ -20,6 +20,7 @@ import { generate, smartRandom } from './director/AutoDirector.js';
 import { TUNNELS } from './studios/tunnels.js';
 import { MESHES } from './studios/meshes.js';
 import { PARTICLES } from './studios/particles.js';
+import { watchViewport } from './ui/viewport.js';
 import { EQUALIZERS } from './studios/equalizers.js';
 import { PHOTO_SETTINGS, PHOTO_CLIP_PARAMS } from './studios/photos.js';
 import { TRANSITION_PARAMS } from './studios/transitions.js';
@@ -106,6 +107,7 @@ class App {
   /** iPhone / móvil: audio que ignora el interruptor de silencio, almacenamiento persistente, uso sin conexión. */
   setupMobile() {
     this.phone = window.matchMedia('(max-width: 860px)').matches;
+    watchViewport();
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
     try { navigator.storage?.persist?.(); } catch {}
     if (this.phone) document.getElementById('timeline-dock').classList.add('collapsed');

@@ -1,9 +1,9 @@
 // Partículas: 10 estilos calculados en el shader a partir de semillas (puros en t, miles de puntos baratos)
-// y el fluido, que simula una corriente de verdad (studios/fluid.js).
+// más el fluido y el humo, que simulan una corriente de verdad (studios/fluid.js).
 import * as THREE from 'three';
 import { shaderMaterial, setCommon, COLOR_MODES } from '../engine/materials.js';
 import { hashInt } from '../core/util.js';
-import { fluidLayer, FLUID_PARAMS } from './fluid.js';
+import { fluidLayer, smokeLayer, FLUID_PARAMS } from './fluid.js';
 
 const h = (i, salt = 0) => hashInt(i * 7919 + salt * 104729) / 4294967296;
 
@@ -133,5 +133,6 @@ const LABELS = { stardust: 'Polvo estelar', embers: 'Brasas', snow: 'Nieve de lu
 export const PARTICLES = [
   ...STYLES.map((id) => ({ id, label: LABELS[id], build: build(id), defaults: {} })),
   { id: 'fluid', label: 'Fluido de partículas', build: fluidLayer, defaults: { glow: 1, opacity: 1 } },
+  { id: 'smoke', label: 'Humo de neón', build: smokeLayer, defaults: { glow: 1, opacity: 1 } },
 ];
 export const PARTICLE_BY_ID = Object.fromEntries(PARTICLES.map((x) => [x.id, x]));

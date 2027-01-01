@@ -5,6 +5,11 @@ import { analyze } from '../app/js/audio/analysis-core.js';
 import { Analysis, SyntheticAnalysis } from '../app/js/audio/analysis.js';
 import { burstPlan, FLUID_PARAMS } from '../app/js/studios/fluid.js';
 import { PARTICLE_BY_ID, PARTICLE_PARAMS } from '../app/js/studios/particles.js';
+import { generate } from '../app/js/director/AutoDirector.js';
+import { PROFILES } from '../app/js/director/profiles.js';
+import { newProject } from '../app/js/core/store.js';
+import { seedStudio, keepChosen } from '../app/js/timeline/model.js';
+import { missingStrip } from '../app/js/ui/viewport.js';
 import { synthTrack } from './helpers.mjs';
 
 const music = (a) => ({ key: 'x', beats: a.beatGrid(), level: (t) => a.level(t) });
@@ -43,6 +48,55 @@ test('sin canción también hay ráfagas, aunque el reloj del estudio pase del f
 });
 
 test('está en el catálogo y sus controles propios no salen en los demás estilos', () => {
-  assert.ok(PARTICLE_BY_ID.fluid);
-  for (const p of FLUID_PARAMS) { assert.equal(p.only, 'fluid'); assert.ok(PARTICLE_PARAMS.includes(p)); }
+  assert.ok(PARTICLE_BY_ID.fluid && PARTICLE_BY_ID.smoke);
+  for (const p of FLUID_PARAMS) { assert.deepEqual(p.only, ['fluid', 'smoke']); assert.ok(PARTICLE_PARAMS.includes(p)); }
+});
+
+const flows = (tracks) => tracks.particles.filter((c) => c.type === 'fluid' || c.type === 'smoke');
+const direct = (profileId, seed, controls = {}, project = newProject(), extra = {}) => generate({ project, analysis: song, duration: 30, profileId, seed, controls: { ...newProject().director.controls, ...controls }, ...extra });
+
+test('el Auto Director usa fluido o humo en todos los perfiles, nunca en dos escenas seguidas', () => {
+  const seen = new Set();
+  for (const pr of PROFILES) for (let seed = 1; seed <= 12; seed++) {
+    const { tracks, scenes } = direct(pr.id, seed), f = flows(tracks);
+    assert.ok(f.length >= 1, `${pr.id} ${seed}: ninguno`);
+    const at = f.map((c) => scenes.findIndex((s) => s.id === c.sceneId)).sort((a, b) => a - b);
+    for (let i = 1; i < at.length; i++) assert.ok(at[i] - at[i - 1] > 1, `${pr.id} ${seed}: escenas ${at}`);
+    for (const c of f) { seen.add(c.type); assert.equal(tracks.particles.filter((x) => x.sceneId === c.sceneId).length, 1); }
+  }
+  assert.equal(seen.size, 2);
+});
+
+test('con la densidad de partículas a cero, el Auto Director no pone fluido', () => {
+  for (let seed = 1; seed <= 12; seed++) assert.equal(flows(direct('psytrance', seed, { particles: 0 }).tracks).length, 0);
+});
+
+test('regenerar una escena no obliga a repetir el fluido', () => {
+  const p = newProject(), a = direct('future-rave', 5), c = flows(a.tracks)[0];
+  p.timeline.tracks = a.tracks; p.director.scenes = a.scenes;
+  let without = 0;
+  for (let n = 1; n <= 12; n++) { const r = direct('future-rave', 5, {}, p, { onlySceneId: c.sceneId, regenNonce: n }); if (flows(r.tracks).length < flows(a.tracks).length) without++; }
+  assert.ok(without > 0);
+});
+
+test('estudio: lo elegido se queda solo, y lo que se quita no vuelve', () => {
+  const studio = newProject().studio, make = (type) => () => ({ id: type, type, params: {} });
+  const open = () => { seedStudio(studio, 'meshes', make('neural')); seedStudio(studio, 'particles', make('stardust')); };
+  open();
+  assert.deepEqual([studio.meshes[0].type, studio.particles[0].type], ['neural', 'stardust']); // la primera vez hay un ejemplo
+  studio.particles[0].type = 'fluid'; keepChosen(studio, 'particles', studio.particles[0]); open();
+  assert.equal(studio.meshes.length, 0); assert.equal(studio.particles[0].type, 'fluid');
+  studio.meshes.push({ id: 'm', type: 'wavy', params: {} }); keepChosen(studio, 'meshes', studio.meshes[0]); open();
+  assert.equal(studio.particles.length, 1, 'lo elegido antes se conserva');
+  studio.meshes = []; open();
+  assert.equal(studio.meshes.length, 0, 'quitada con ✕, no vuelve');
+});
+
+test('franja del iPhone: solo con la app instalada, en vertical y cuando falta justo la barra de estado', () => {
+  const v = { standalone: true, portrait: true, screenH: 852, innerH: 793, safeTop: 59 };
+  assert.equal(missingStrip(v), 59);
+  assert.equal(missingStrip({ ...v, innerH: 852 }), 0);
+  assert.equal(missingStrip({ ...v, standalone: false }), 0);
+  assert.equal(missingStrip({ ...v, portrait: false }), 0);
+  assert.equal(missingStrip({ ...v, safeTop: 0 }), 0); // la página ya empieza debajo de la barra: no falta nada
 });

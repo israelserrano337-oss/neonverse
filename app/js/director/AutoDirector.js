@@ -5,14 +5,14 @@ import { PROFILE_BY_ID, PROFILES } from './profiles.js';
 import { TUNNEL_BY_ID } from '../studios/tunnels.js';
 import { MESH_BY_ID } from '../studios/meshes.js';
 
-// Fluido, humo y metal: cada cuántas escenas con partículas pueden ser el protagonista, según el perfil
+// Fluido, humo, metal y seda: cada cuántas escenas con partículas pueden ser el protagonista, según el perfil
 const FLOW = {
-  cyberpunk: { amount: 0.3, fluid: 2, smoke: 1, metal: 2 }, 'techno-underground': { amount: 0.35, fluid: 1, smoke: 2, metal: 1 }, 'hard-techno': { amount: 0.3, fluid: 2, smoke: 1, metal: 2 },
-  industrial: { amount: 0.3, fluid: 1, smoke: 3, metal: 3 }, psytrance: { amount: 0.5, fluid: 3, smoke: 2, metal: 2 }, trance: { amount: 0.45, fluid: 2, smoke: 2, metal: 1 }, synthwave: { amount: 0.2, fluid: 1, smoke: 1, metal: 1 },
-  'dark-energy': { amount: 0.45, fluid: 1, smoke: 3, metal: 1 }, 'electric-dreams': { amount: 0.45, fluid: 2, smoke: 2, metal: 2 }, 'neon-festival': { amount: 0.45, fluid: 3, smoke: 1, metal: 2 }, cosmic: { amount: 0.45, fluid: 2, smoke: 3, metal: 1 },
-  apocalypse: { amount: 0.35, fluid: 1, smoke: 3, metal: 1 }, 'plasma-dimension': { amount: 0.5, fluid: 2, smoke: 3, metal: 2 }, 'holographic-world': { amount: 0.35, fluid: 2, smoke: 2, metal: 3 }, 'future-rave': { amount: 0.45, fluid: 3, smoke: 1, metal: 2 },
+  cyberpunk: { amount: 0.3, fluid: 2, smoke: 1, metal: 2, silk: 1 }, 'techno-underground': { amount: 0.35, fluid: 1, smoke: 2, metal: 1, silk: 1 }, 'hard-techno': { amount: 0.3, fluid: 2, smoke: 1, metal: 2, silk: 1 },
+  industrial: { amount: 0.3, fluid: 1, smoke: 3, metal: 3, silk: 1 }, psytrance: { amount: 0.5, fluid: 3, smoke: 2, metal: 2, silk: 2 }, trance: { amount: 0.45, fluid: 2, smoke: 2, metal: 1, silk: 3 }, synthwave: { amount: 0.2, fluid: 1, smoke: 1, metal: 1, silk: 2 },
+  'dark-energy': { amount: 0.45, fluid: 1, smoke: 3, metal: 1, silk: 2 }, 'electric-dreams': { amount: 0.45, fluid: 2, smoke: 2, metal: 2, silk: 3 }, 'neon-festival': { amount: 0.45, fluid: 3, smoke: 1, metal: 2, silk: 2 }, cosmic: { amount: 0.45, fluid: 2, smoke: 3, metal: 1, silk: 3 },
+  apocalypse: { amount: 0.35, fluid: 1, smoke: 3, metal: 1, silk: 1 }, 'plasma-dimension': { amount: 0.5, fluid: 2, smoke: 3, metal: 2, silk: 2 }, 'holographic-world': { amount: 0.35, fluid: 2, smoke: 2, metal: 3, silk: 2 }, 'future-rave': { amount: 0.45, fluid: 3, smoke: 1, metal: 2, silk: 2 },
 };
-const isFlow = (c) => c.type === 'fluid' || c.type === 'smoke' || c.type === 'metal';
+const isFlow = (c) => ['fluid', 'smoke', 'metal', 'silk'].includes(c.type);
 const LIGHT_OVERLAYS = ['particles', 'lightlines', 'laser', 'rings', 'spiral'];
 // Ecualizadores preferidos por perfil
 const EQ_WEIGHTS = {
@@ -115,9 +115,9 @@ export function generate(o) {
     }
     return out;
   };
-  // Fluido, humo y metal llevan su propio azar: las escenas donde no salen quedan como antes con la misma semilla.
+  // Fluido, humo, metal y seda llevan su propio azar: las escenas donde no salen quedan como antes con la misma semilla.
   // Una escena (un drop si lo hay, si no la de más energía) lo lleva siempre, para que esté en todos los vídeos.
-  const flow = FLOW[profile.id] || { amount: 0.35, fluid: 1, smoke: 1, metal: 1 };
+  const flow = FLOW[profile.id] || { amount: 0.35, fluid: 1, smoke: 1, metal: 1, silk: 1 };
   const flowRng = createRNG(hashInt(seed ^ 0x0f1d0));
   // Las ráfagas siguen lo que suena: en un trozo casi en silencio no se vería nada
   const loud = scenes.map((s) => { if (!analysis.level) return 1; let m = 0; for (let j = 1; j < 8; j++) m += analysis.level(trim + s.start + (s.end - s.start) * j / 8) / 7; return m; });
@@ -199,15 +199,15 @@ export function generate(o) {
       recent.particles.push(pType);
       push('particles', pType, sc.start, len, { density: +lerp(0.4, 1.6, C.particles).toFixed(3), speed: +(profile.speed * lerp(0.6, 1.3, e)).toFixed(3), react: tParams.react, glow: +(1.1 * profile.glow).toFixed(3), colorShift: +rng.next().toFixed(3) });
     }
-    // Fluido de partículas, humo de neón o metal líquido, en lugar de las partículas de la escena (nunca en dos escenas seguidas)
+    // Fluido de partículas, humo de neón, metal líquido o seda de neón, en lugar de las partículas de la escena (nunca en dos escenas seguidas)
     {
       const fr = createRNG(hashInt(sceneSeed ^ 0x5e0f)), mine = out.particles.find((c) => c.sceneId === sceneId);
-      const roll = fr.chance(flow.amount), kind = weightedPick(fr, { fluid: flow.fluid, smoke: flow.smoke, metal: flow.metal });
+      const roll = fr.chance(flow.amount), kind = weightedPick(fr, { fluid: flow.fluid, smoke: flow.smoke, metal: flow.metal, silk: flow.silk });
       if ((i === flowStar && !o.onlySceneId) || (mine && roll && C.particles >= 0.05 && !hasEq && i > flowLast + 1 && i !== flowStar - 1 && len > 2 && loud[i] >= 0.35)) {
         flowLast = i;
         if (mine) out.particles.splice(out.particles.indexOf(mine), 1);
         push('particles', kind, sc.start, len, {
-          density: +lerp(0.7, 1.3, C.particles).toFixed(3), speed: +lerp(0.75, 1.25, e).toFixed(3), react: tParams.react, every: sc.section === 'drop' || sc.section === 'build' ? 2 : 4,
+          density: +lerp(0.7, 1.3, C.particles).toFixed(3), speed: +lerp(0.75, 1.25, e).toFixed(3), react: tParams.react, every: kind !== 'silk' && (sc.section === 'drop' || sc.section === 'build') ? 2 : 4,
           mirror: fr.chance(0.8) ? 4 : 2, swirl: +fr.range(0.8, 1.5).toFixed(2), variant: 1 + Math.floor(fr.next() * 50), colorMode: fr.chance(0.15) ? 4 : 0, colorShift: +fr.next().toFixed(3), glow: 1, opacity: 1,
         });
         // es el protagonista: túnel y malla quedan de fondo para que se lea

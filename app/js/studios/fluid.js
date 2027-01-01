@@ -6,7 +6,7 @@ import { Fluido } from '../engine/fluido.js';
 import { shaderMaterial } from '../engine/materials.js';
 import { clamp } from '../core/util.js';
 
-const FLOWS = ['fluid', 'smoke', 'metal'];
+export const FLOWS = ['fluid', 'smoke', 'metal', 'silk'];
 /** Controles propios (los demás estilos de partículas no los enseñan). */
 export const FLUID_PARAMS = [
   { key: 'every', label: 'Golpes por ráfaga', only: FLOWS, options: [1, 2, 4, 8, 16].map((v) => ({ value: v, label: v + ({ 2: ' (medio compás)', 4: ' (un compás)' }[v] || '') })), value: 2 },
@@ -17,7 +17,7 @@ export const FLUID_PARAMS = [
 ];
 
 const PREVIEW_STEPS = 40; // pasos de simulación por fotograma en la vista previa, para no bloquearla al saltar de sitio
-const INK_STEPS = 24; // el humo y el metal usan una tinta cuatro veces más fina
+const INK_STEPS = 24; // el humo y el metal usan una tinta cuatro veces más fina, y la seda mueve una tela
 const RISE = 8; // pasos (1/60 s) que tarda en encenderse una ráfaga: sin destellos de un fotograma
 const COLORS = ['ff0000', '00ff00', '0000ff', 'ff0000']; // el fluido lleva tres pesos; los colores de la paleta se ponen al final
 
@@ -157,7 +157,7 @@ void main(){
   gl_FragColor = vec4(c * a, max(a, shade)) * uOpacity;
 }`;
 
-const FRAGS = { fluid: FRAG, smoke: FRAG_SMOKE, metal: FRAG_METAL };
+const FRAGS = { fluid: FRAG, smoke: FRAG_SMOKE, metal: FRAG_METAL, silk: FRAG }; // la seda es luz, como los trazos
 const layer = (kind) => () => {
   const ext = () => { const x = new THREE.ExternalTexture(null); x.userData.shared = true; return x; };
   const light = ext(), halo = ext(), mean = ext();
@@ -185,7 +185,9 @@ const layer = (kind) => () => {
         ? { ...flow, tam: clamp(p.spread, 0.3, 2.2), trazo: clamp(p.size, 0.2, 3), particulas: count }
         : kind === 'smoke'
           ? { ...flow, num: clamp(3 * p.density, 1, 4), tam: clamp(p.size * 0.9, 0.3, 2.2), humo: clamp(p.spread, 0.3, 3) }
-          : { ...flow, num: clamp(3 * p.density, 1, 4), tam: clamp(p.size * 1.1, 0.3, 2.4), rizos: 0.4 * p.swirl, rastro: 0.8 * p.trail, humo: clamp(0.08 * p.spread, 0.02, 0.4) };
+          : kind === 'silk'
+            ? { ...flow, acabado: 'seda', num: clamp(2 * p.density, 1, 4), tam: clamp(p.spread * 1.5, 0.5, 3), hilo: clamp(p.size, 0.4, 3), fuerza: 0.75 * flow.fuerza, rizos: 0.35 * p.swirl, ondea: p.swirl }
+            : { ...flow, num: clamp(3 * p.density, 1, 4), tam: clamp(p.size * 1.1, 0.3, 2.4), rizos: 0.4 * p.swirl, rastro: 0.8 * p.trail, humo: clamp(0.08 * p.spread, 0.02, 0.4) };
       const sign = JSON.stringify([music.key, p.every, react, draw]);
       try {
         if (sim?.sign !== sign || sim.home !== shared.get(gl)) { const old = sim; sim = null; release(old); sim = acquire(gl, sign); }
@@ -201,11 +203,11 @@ const layer = (kind) => () => {
       const u = mat.uniforms, beat = Math.min(1, a.kickPulse || 0) * Math.min(1, p.react);
       u.uFold.value.fromArray(sim.out.uS);
       u.uPx.value.set((1 + sim.out.uS[0]) * 0.004 * Math.min(1, H / W), (1 + sim.out.uS[1]) * 0.004 * Math.min(1, W / H)); // relieve: a la misma distancia en cualquier tamaño
-      u.uGlow.value = p.glow * (kind === 'metal' ? 0.87 + 0.22 * beat : 0.92 + 0.14 * beat); // el metal refleja: la luz marca el golpe más que la forma
+      u.uGlow.value = p.glow * (kind === 'metal' ? 0.87 + 0.22 * beat : (kind === 'silk' ? 0.74 : 0.92) + 0.14 * beat); // el metal refleja: la luz marca el golpe más que la forma
       u.uOpacity.value = p.opacity; u.uShift.value = p.colorShift; u.uMode.value = p.colorMode;
       mesh.visible = true;
     },
     dispose() { release(sim); sim = null; },
   };
 };
-export const fluidLayer = layer('fluid'), smokeLayer = layer('smoke'), metalLayer = layer('metal');
+export const fluidLayer = layer('fluid'), smokeLayer = layer('smoke'), metalLayer = layer('metal'), silkLayer = layer('silk');

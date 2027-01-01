@@ -1,5 +1,9 @@
 # Cambios
 
+## 2.16.0 — 02-01-2027
+- **Nueva visual: seda de neón** (Mallas → Partículas). Cintas de tela finísima que la corriente abre, ondula y pliega en cada golpe, con brillo por zonas como la seda. Es luz, como el fluido: deja ver las fotos. «Tamaño» cambia el grosor de los hilos, «Dispersión» el de las cintas y «Remolinos» cuánto ondulan.
+- El Auto Director también la usa, sobre todo en trance, cosmic y electric dreams. Los proyectos ya creados no cambian.
+
 ## 2.15.1 — 01-01-2027
 - **iPhone: música sin sonido.** iOS puede dejar mudo el motor de audio de una app de la pantalla de inicio aunque la canción avance y la imagen siga el ritmo. Ahora la app estrena motor de audio al darle al play tras cargar una canción y en el primer toque al volver de segundo plano, sin perder la posición.
 - **Nuevo botón «¿No se oye? Reactivar sonido»** (Música → Reproductor). La primera vez reinicia el sonido; si se pulsa otra vez seguida, cambia a una salida alternativa, que se recuerda. Debajo se ve el estado del sonido.

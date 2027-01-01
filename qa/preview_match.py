@@ -1,4 +1,4 @@
-# Fluido, humo y metal tienen que brillar lo mismo en la vista previa (180 px de ancho) que en el vídeo (1080 px).
+# Fluido, humo, metal y seda tienen que brillar lo mismo en la vista previa (180 px de ancho) que en el vídeo (1080 px).
 import asyncio, os, subprocess, time
 from playwright.async_api import async_playwright
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -20,7 +20,7 @@ async def main():
             await page.evaluate("async () => { const p = await (await fetch('examples/demo-neon-techno.neonverse')).json(); await window.neon.importProjectData(p); }")
             await page.wait_for_function('!window.neon.analysis.synthetic', timeout=60000)
             ok = True
-            for tipo in ['fluid', 'smoke', 'metal']:
+            for tipo in ['fluid', 'smoke', 'metal', 'silk']:
                 v = [await page.evaluate(MIDE, [tipo, w]) for w in (180, 1080)]
                 good = v[0] > 2 and max(v) / min(v) < 1.25; ok &= good
                 print(f"{tipo:6s} {'OK ' if good else 'MAL'} vista previa {v[0]:.1f} · vídeo {v[1]:.1f}")

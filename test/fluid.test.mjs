@@ -48,14 +48,14 @@ test('sin canción también hay ráfagas, aunque el reloj del estudio pase del f
 });
 
 test('está en el catálogo y sus controles propios no salen en los demás estilos', () => {
-  assert.ok(PARTICLE_BY_ID.fluid && PARTICLE_BY_ID.smoke && PARTICLE_BY_ID.metal);
-  for (const p of FLUID_PARAMS) { assert.deepEqual(p.only, ['fluid', 'smoke', 'metal']); assert.ok(PARTICLE_PARAMS.includes(p)); }
+  assert.ok(PARTICLE_BY_ID.fluid && PARTICLE_BY_ID.smoke && PARTICLE_BY_ID.metal && PARTICLE_BY_ID.silk);
+  for (const p of FLUID_PARAMS) { assert.deepEqual(p.only, ['fluid', 'smoke', 'metal', 'silk']); assert.ok(PARTICLE_PARAMS.includes(p)); }
 });
 
-const flows = (tracks) => tracks.particles.filter((c) => ['fluid', 'smoke', 'metal'].includes(c.type));
+const flows = (tracks) => tracks.particles.filter((c) => ['fluid', 'smoke', 'metal', 'silk'].includes(c.type));
 const direct = (profileId, seed, controls = {}, project = newProject(), extra = {}) => generate({ project, analysis: song, duration: 30, profileId, seed, controls: { ...newProject().director.controls, ...controls }, ...extra });
 
-test('el Auto Director usa fluido, humo o metal en todos los perfiles, nunca en dos escenas seguidas', () => {
+test('el Auto Director usa fluido, humo, metal o seda en todos los perfiles, nunca en dos escenas seguidas', () => {
   const seen = new Set();
   for (const pr of PROFILES) for (let seed = 1; seed <= 12; seed++) {
     const { tracks, scenes } = direct(pr.id, seed), f = flows(tracks);
@@ -64,7 +64,7 @@ test('el Auto Director usa fluido, humo o metal en todos los perfiles, nunca en 
     for (let i = 1; i < at.length; i++) assert.ok(at[i] - at[i - 1] > 1, `${pr.id} ${seed}: escenas ${at}`);
     for (const c of f) { seen.add(c.type); assert.equal(tracks.particles.filter((x) => x.sceneId === c.sceneId).length, 1); }
   }
-  assert.equal(seen.size, 3);
+  assert.equal(seen.size, 4);
 });
 
 test('con la densidad de partículas a cero, el Auto Director no pone fluido', () => {

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { shaderMaterial, setCommon, COLOR_MODES } from '../engine/materials.js';
 import { hashInt } from '../core/util.js';
-import { fluidLayer, smokeLayer, metalLayer, FLUID_PARAMS } from './fluid.js';
+import { fluidLayer, smokeLayer, metalLayer, silkLayer, FLUID_PARAMS } from './fluid.js';
 
 const h = (i, salt = 0) => hashInt(i * 7919 + salt * 104729) / 4294967296;
 
@@ -135,5 +135,6 @@ export const PARTICLES = [
   { id: 'fluid', label: 'Fluido de partículas', build: fluidLayer, defaults: { glow: 1, opacity: 1 } },
   { id: 'smoke', label: 'Humo de neón', build: smokeLayer, defaults: { glow: 1, opacity: 1 } },
   { id: 'metal', label: 'Metal líquido', build: metalLayer, defaults: { glow: 1, opacity: 1 } },
+  { id: 'silk', label: 'Seda de neón', build: silkLayer, defaults: { glow: 1, opacity: 1, every: 4 } },
 ];
 export const PARTICLE_BY_ID = Object.fromEntries(PARTICLES.map((x) => [x.id, x]));

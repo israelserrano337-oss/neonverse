@@ -164,7 +164,8 @@ export function generate(o) {
       recent.equalizers.push(eType); hasEq = true;
       // el ecualizador es el protagonista de la escena: los túneles quedan de fondo
       for (const c of out.tunnels) if (c.sceneId === sceneId) { c.params.opacity = +((c.params.opacity ?? 0.9) * 0.55).toFixed(3); c.params.glow = +((c.params.glow ?? 1.2) * 0.8).toFixed(3); }
-      push('equalizers', eType, sc.start, len, { react: +lerp(0.6, 1.4, C.sensitivity).toFixed(3), speed: +(profile.speed * lerp(0.7, 1.3, e)).toFixed(3), height: +lerp(0.7, 1.3, I).toFixed(3), orbit: +(0.2 + 0.5 * C.camera).toFixed(3), colorMode: rng.chance(0.5) ? 6 : 0, colorShift: +rng.next().toFixed(3), glow: +lerp(0.9, 1.2, I).toFixed(3) });
+      rng.next(); // aquí se sorteaba «Hielo y oro»; se conserva la tirada para que cada semilla siga dando la misma composición
+      push('equalizers', eType, sc.start, len, { react: +lerp(0.6, 1.4, C.sensitivity).toFixed(3), speed: +(profile.speed * lerp(0.7, 1.3, e)).toFixed(3), height: +lerp(0.7, 1.3, I).toFixed(3), orbit: +(0.2 + 0.5 * C.camera).toFixed(3), colorMode: 0, colorShift: +rng.next().toFixed(3), glow: +lerp(0.9, 1.2, I).toFixed(3) });
     }
     // Malla eléctrica
     if (rng.chance((hasEq ? 0.35 : 1) * profile.meshChance * lerp(0.4, 1.3, C.complexity) * (0.6 + 0.5 * e))) {

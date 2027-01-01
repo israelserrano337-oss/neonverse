@@ -7,6 +7,7 @@ import { evaluate, addClip } from '../app/js/timeline/model.js';
 import { generate } from '../app/js/director/AutoDirector.js';
 import { SyntheticAnalysis } from '../app/js/audio/analysis.js';
 import { PALETTE_PRESETS, applyProjectPalette, choosePalette, isDirectorLight, resolvePalette } from '../app/js/studios/palettes.js';
+import { EQ_PARAMS } from '../app/js/studios/equalizers.js';
 import { paramsForm } from '../app/js/ui/controls.js';
 
 THREE.ColorManagement.enabled = false; // como en Engine.js
@@ -79,4 +80,13 @@ test('Formularios: listas e interruptores aplican el valor y luego cierran el pa
     for (const i of [g, pal, ph, auto]) i.dispatchEvent(new Event('change'));
     assert.deepEqual(calls, [['gradient', 'hard'], ['palette', 'toxic'], ['photoId', 'b'], ['auto', true]].flatMap(([k, v]) => [[k, v, false], [k, v, true]]));
   } finally { Object.assign(globalThis, old); }
+});
+
+test('Los ecualizadores siguen la paleta por defecto, también los del Auto Director', () => {
+  assert.equal(EQ_PARAMS.find((x) => x.key === 'colorMode').value, 0);
+  const p = newProject();
+  p.director.controls.equalizers = 1;
+  let n = 0;
+  for (const seed of [1, 2, 3]) for (const c of generate({ project: p, analysis: new SyntheticAnalysis(30), duration: 30, profileId: 'cyberpunk', controls: p.director.controls, seed }).tracks.equalizers) { n++; assert.equal(c.params.colorMode, 0); }
+  assert.ok(n > 0);
 });

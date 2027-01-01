@@ -16,7 +16,7 @@ export const EQ_PARAMS = [
   { key: 'core', label: 'Núcleo luminoso', min: 0, max: 1.5, step: 0.01, value: 1 },
   { key: 'glow', label: 'Brillo', min: 0, max: 3, step: 0.01, value: 1.1 },
   { key: 'opacity', label: 'Opacidad', min: 0, max: 1, step: 0.01, value: 0.95 },
-  { key: 'colorMode', label: 'Color', options: COLOR_MODES, value: 6 },
+  { key: 'colorMode', label: 'Color', options: COLOR_MODES, value: 0 }, // 0 = paleta del proyecto; 6 = «Hielo y oro»
   { key: 'colorShift', label: 'Desplazar color', min: 0, max: 1, step: 0.01, value: 0 },
   { key: 'react', label: 'Reacción musical', min: 0, max: 2, step: 0.01, value: 1 },
 ];

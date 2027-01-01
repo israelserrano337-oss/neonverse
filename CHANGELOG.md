@@ -5,6 +5,7 @@
 - **Corregido: las listas y los interruptores no guardaban lo elegido** en Paletas (Degradado, Dirección, Cambio automático) ni al editar clips, fotos y transiciones.
 - **Los ecualizadores siguen tu paleta por defecto.** «Hielo y oro (original)» sigue disponible en Color. Los vídeos ya generados conservan el color que tuviera cada ecualizador.
 - Regenerar una sola escena ya no restablece las paletas del resto del vídeo.
+- **Corregido: la app instalada podía quedarse en la versión anterior** si se actualizaba en los 10 minutos siguientes a otra descarga.
 
 ## 2.11.0 — 28-12-2026
 - **«Fin de Año 2027» sigue la canción.** Los láseres cambian en cada tiempo (y de dibujo cada 4 compases); ecualizador circular y pantallas con el espectro; ondas, chorros de chispas y golpe de cámara con el bombo; un fuego artificial estalla en el golpe (más seguidos en los tramos fuertes); el público, el título y el año saltan al ritmo; confeti en los estribillos. La secuencia ya no se repite cada 12 s.

@@ -21,7 +21,8 @@ const precache = ['./', ...files.filter((f) => !f.endsWith('.neonverse'))];
 writeFileSync(join(app, 'sw.js'), `// Generado por scripts/build-web.mjs — NEONVERSE AI 2.0 sin conexión
 const CACHE = 'neonverse-${version}';
 const PRECACHE = ${JSON.stringify(precache)};
-self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting())); });
+// cache: 'reload' = siempre de la red. Con la caché del navegador (GitHub Pages: 10 min) podían guardarse archivos viejos como si fueran la versión nueva
+self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('neonverse-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {
   const req = e.request;

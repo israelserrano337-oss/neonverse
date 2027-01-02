@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { neonMaterial, shaderMaterial, instanced, vertexInst, setCommon, COLOR_MODES } from '../engine/materials.js';
 import { hashInt, mod } from '../core/util.js';
+import { stageScene } from './stage.js';
 import { newYearScene, NEWYEAR_TEXTS } from './newyear.js';
 
 const h = (i, salt = 0) => hashInt(i * 7919 + salt * 104729) / 4294967296;
@@ -479,5 +480,6 @@ export const TUNNELS = [
   { id: 'honeycomb', label: 'Panal neón', build: cylinderTunnel('honeycomb'), defaults: { glow: 1.15 } },
   { id: 'circuit', label: 'Circuito', build: cylinderTunnel('circuit'), defaults: { glow: 1.3, speed: 0.9 } },
   { id: 'newyear', label: 'Fin de Año 2027', build: newYearScene, defaults: { opacity: 1, glow: 1, camera: 0, speed: 1 } },
+  { id: 'stage', label: 'Escenario con focos', build: stageScene, defaults: { opacity: 1, glow: 1.2, density: 28, camera: 0.1, rotation: 0, perspective: 68, colorMode: 6 } },
 ];
 export const TUNNEL_BY_ID = Object.fromEntries(TUNNELS.map((x) => [x.id, x]));

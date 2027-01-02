@@ -13,7 +13,10 @@ export const PALETTE_PRESETS = [
   { id: 'gold', name: 'Oro y cian', colors: ['#ffc400', '#00e1ff', '#ff3d81'] },
   { id: 'blood', name: 'Rojo industrial', colors: ['#ff0033', '#ff5e00', '#ffffff'] },
   { id: 'aurora', name: 'Aurora', colors: ['#00ffa3', '#00b7ff', '#b100ff'] },
+  { id: 'redwhite', name: 'Blanco · Rosa · Rojo', colors: ['#e6f1f8', '#ff6f84', '#ff2438'], manual: true }, // no entra en el cambio automático: los proyectos ya hechos no cambian
 ];
+
+const AUTO_PRESETS = PALETTE_PRESETS.filter((x) => !x.manual);
 
 export const PALETTE_PARAMS = [
   { key: 'gradient', label: 'Degradado', options: [{ value: 'smooth', label: 'Suave' }, { value: 'hard', label: 'Bandas' }], value: 'smooth' },
@@ -69,10 +72,10 @@ function mixColors(a, b, k) { for (let i = 0; i < 3; i++) a[i].lerp(b[i], k); re
 /** Colores de la paleta del proyecto en t (con el cambio automático por compases, si está activado). */
 function projectColors(out, pal, a) {
   if (!pal.auto) return setColors(out, pal.colors);
-  const n = PALETTE_PRESETS.length, every = Math.max(1, pal.autoEvery || 8);
+  const n = AUTO_PRESETS.length, every = Math.max(1, pal.autoEvery || 8);
   const pos = (a.barPos || 0) / every, i = Math.floor(pos);
-  setColors(out, PALETTE_PRESETS[((i % n) + n) % n].colors);
-  setColors(tmpAuto, PALETTE_PRESETS[(((i + 1) % n) + n) % n].colors);
+  setColors(out, AUTO_PRESETS[((i % n) + n) % n].colors);
+  setColors(tmpAuto, AUTO_PRESETS[(((i + 1) % n) + n) % n].colors);
   return mixColors(out, tmpAuto, smoothstep(1 - 1 / every, 1, pos - i));
 }
 function lightColors(out, project, clip, a) {

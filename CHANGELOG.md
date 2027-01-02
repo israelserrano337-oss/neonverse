@@ -1,5 +1,11 @@
 # Cambios
 
+## 2.17.0 — 02-01-2027
+- **Nuevo ecualizador: aro de barras.** Barras hacia fuera y hacia dentro de un aro, iguales a los dos lados, con cuadritos que saltan con cada pico y caen despacio, y chispas alrededor. Los graves quedan abajo y siguen el bombo. Se ve también por encima de las fotos.
+- **Nuevo fondo: escenario con focos** (Túneles 3D). Focos que barren, suelo que los refleja, aros de luz en el suelo y cuadros y confeti en el aire. «Densidad» cambia el número de focos y «Grosor», el ancho del haz. Con el aro delante, el suelo también refleja el aro.
+- **Montaje en un toque** (Ecualizadores → Aro de barras): «Ponerlo en el escenario», «Fotos dentro del aro» y «Blanco, rosa y rojo». Se puede deshacer.
+- **Paleta nueva «Blanco · Rosa · Rojo».** No entra en el cambio automático de paletas, así que los proyectos ya creados no cambian. El Auto Director todavía no usa el aro ni el escenario.
+
 ## 2.16.1 — 02-01-2027
 - **Fotos al ritmo sin destello.** Al entrar una foto con zoom en cada golpe, una cara clara llenaba el cuadro y toda la imagen se aclaraba de un fotograma al siguiente (hasta 31 de 255 en un vídeo del iPhone). Ahora la luz se iguala con la parte de la foto que se ve: el zoom se nota igual, pero sin destello.
 - **Sin franjas en los bordes.** Con el vaivén de la cámara o un giro, la foto a pantalla completa dejaba ver unos píxeles del fondo a un lado. Ahora crece lo justo para cubrir siempre el cuadro. El glitch tampoco deja huecos negros.

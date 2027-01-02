@@ -4,6 +4,7 @@
 //  - los giros salen de t y de las integrales de energía (no de sumas por fotograma),
 //  - las ondas de choque nacen en la rejilla de golpes con una envolvente suave.
 import * as THREE from 'three';
+import { buildHalo } from './stage.js';
 import { neonMaterial, instanced, setCommon, COLOR_MODES, PAL_UNIFORMS } from '../engine/materials.js';
 
 export const EQ_PARAMS = [
@@ -319,5 +320,6 @@ export const EQUALIZERS = [
   { id: 'pulsar', label: 'Púlsar', desc: 'Esfera de 480 rayos que crecen con cada banda del espectro', build: withDust(buildPulsar), defaults: {} },
   { id: 'vortex', label: 'Vórtice', desc: 'Túnel de 24 anillos: el espectro viaja hacia el fondo', build: withDust(buildVortex), defaults: {} },
   { id: 'matrix', label: 'Matriz', desc: 'Ciudad circular de columnas que suben con la música', build: withDust(buildMatrix), defaults: {} },
+  { id: 'halo', label: 'Aro de barras', desc: 'Barras hacia fuera y hacia dentro de un aro, con cuadritos que flotan en las puntas. Con el fondo «Escenario con focos» se refleja en el suelo', build: buildHalo, over: true, defaults: { glow: 1, opacity: 1 } },
 ];
 export const EQ_BY_ID = Object.fromEntries(EQUALIZERS.map((x) => [x.id, x]));

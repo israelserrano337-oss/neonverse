@@ -8,6 +8,8 @@ import { TUNNELS, TUNNEL_PARAMS, TUNNEL_BY_ID } from '../studios/tunnels.js';
 import { MESHES, MESH_PARAMS, MESH_BY_ID } from '../studios/meshes.js';
 import { PARTICLES, PARTICLE_PARAMS, PARTICLE_BY_ID } from '../studios/particles.js';
 import { EQUALIZERS, EQ_PARAMS, EQ_BY_ID } from '../studios/equalizers.js';
+import { photoInRing } from '../studios/stage.js';
+import { PALETTE_PRESETS, choosePalette } from '../studios/palettes.js';
 import { PHOTO_SETTINGS, PHOTO_CLIP_PARAMS, PHOTO_FX } from '../studios/photos.js';
 import { FILTERS } from '../studios/effects.js';
 import { TRANSITIONS, TRANSITION_PARAMS } from '../studios/transitions.js';
@@ -144,7 +146,7 @@ function layerStudio(app, body, kind, opts = {}) {
   if (selClip) {
     wrap.append(note(`Editando el clip seleccionado de la línea de tiempo (${formatTime(selClip.start, true)}).`),
       btnRow(button('Volver a las capas del estudio', () => { app.store.select({}); app.renderSection(); })));
-    wrap.append(typeGrid(K, selClip.type, (id) => app.store.commit('Cambiar tipo', () => { selClip.type = id; selClip.params = { ...(K.byId[id].defaults || {}), ...pickKeep(selClip.params) }; })));
+    wrap.append(typeGrid(K, selClip.type, (id) => app.store.commit('Cambiar tipo', () => { selClip.type = id; selClip.params = { ...(K.byId[id].defaults || {}), ...pickKeep(selClip.params) }; })), ...(opts.extra?.() || []));
     const params = withDefaults(K.schema, { ...(K.byId[selClip.type]?.defaults || {}), ...selClip.params });
     wrap.append(group('Controles', true, paramsForm(K.schema, params, (k, v, final) => {
       if (final) { app.store.settle('Ajuste de ' + K.label); return; }
@@ -173,7 +175,7 @@ function layerStudio(app, body, kind, opts = {}) {
     let l = active;
     if (l) { l.type = id; l.params = { ...(K.byId[id].defaults || {}), ...pickKeep(l.params) }; } else layers.push(l = newLayer(id));
     keepChosen(p.studio, kind, l); activate(l); app.requestRender(); app.renderSection();
-  })));
+  })), ...(opts.extra?.() || []));
   if (!active) return wrap;
   const params = withDefaults(K.schema, { ...(K.byId[active.type]?.defaults || {}), ...active.params });
   wrap.append(group('Controles', true, paramsForm(K.schema, params, (k, v) => { active.params[k] = v; delete active.example; app.requestRender(); }, { type: active.type })));
@@ -212,8 +214,30 @@ export function renderEqualizers(app, body) {
   if (!(app.store.selection.clipId && app.store.selection.track === 'equalizers')) app.setView('studio', { kinds: withTunnel ? ['tunnels', 'equalizers'] : ['equalizers'] });
   body.append(note(app.store.project.audio ? 'Las barras siguen el espectro de tu canción: pulsa ▶ para verlos reaccionar.' : 'Carga una canción para que las barras sigan su espectro (sin música se animan con una señal de prueba).'));
   body.append(toggle({ label: 'Mostrar también los túneles del estudio de fondo', value: withTunnel, onChange: (v) => { app._eqWithTunnel = v; app.renderSection(); } }));
-  body.append(layerStudio(app, body, 'equalizers', { activeId: app._studioActive }));
+  body.append(layerStudio(app, body, 'equalizers', { activeId: app._studioActive, extra: () => ringSetup(app) }));
   body.append(hint('Atajo: «Hielo y oro (original)» en Color conserva el aspecto original; cualquier otro modo usa tu paleta.'));
+}
+
+/** Montaje del aro de barras en un toque: escenario detrás, fotos dentro y los colores a juego. Todo se puede deshacer. */
+function ringSetup(app) {
+  const p = app.store.project, sel = app.store.selection, clip = sel.track === 'equalizers' && sel.clipId ? app.store.findClip(sel.clipId) : null;
+  if (clip ? clip.type !== 'halo' : !p.studio.equalizers.some((l) => l.type === 'halo' && !l.hidden)) return [];
+  const act = (label, fn) => () => { app.store.commit(label, fn); app.requestRender(); app.renderSection(); };
+  const onStage = p.studio.tunnels.some((l) => l.type === 'stage'), inside = p.photos.length && p.photos.every((f) => f.settings?.frame === 'circle'), red = PALETTE_PRESETS.find((x) => x.id === 'redwhite');
+  const row = [];
+  if (!clip) row.push(button(onStage ? '✕ Quitar el escenario' : '🎤 Ponerlo en el escenario', () => {
+    app._eqWithTunnel = !onStage;
+    act('Escenario del aro', (pp) => {
+      pp.studio.tunnels = onStage ? pp.studio.tunnels.filter((l) => l.type !== 'stage') : [{ id: uid('st'), type: 'stage', params: { ...TUNNEL_BY_ID.stage.defaults } }];
+      for (const l of pp.studio.equalizers) if (l.type === 'halo') keepChosen(pp.studio, 'equalizers', l);
+    })();
+  }));
+  if (p.photos.length) row.push(button(inside ? '🖼 Fotos a pantalla completa' : '🖼 Fotos dentro del aro', act('Fotos en el aro', (pp) => {
+    const put = inside ? { frame: 'none', offsetY: 0 } : photoInRing(app.frameAspect());
+    for (const f of pp.photos) f.settings = { ...f.settings, ...put };
+  })));
+  if (p.palette.id !== red.id) row.push(button('🎨 Blanco, rosa y rojo', act('Paleta ' + red.name, (pp) => choosePalette(pp, red.id, red.colors))));
+  return [group('Montaje del aro', true, btnRow(...row), hint(has3D(p) && !clip ? 'Tu línea de tiempo ya tiene clips 3D: para que salgan en el vídeo, usa «➜ Añadir a la línea de tiempo» aquí y en Túneles.' : 'En el escenario, el aro se refleja en el suelo.'))];
 }
 
 // ================================================================ FOTOGRAFÍAS

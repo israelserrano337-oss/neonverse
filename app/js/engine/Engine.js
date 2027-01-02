@@ -115,7 +115,7 @@ class Slot {
     cam.position.set(sway[0], sway[1], -0.3 * kp);
     cam.lookAt(sway[0] * 0.2, sway[1] * 0.2, -30);
     cam.updateMatrixWorld();
-    const env = { quality, aspect, fov: cam.fov, camera: cam, camSway: sway, renderHeight, pixelRatio: renderHeight / 960, photoTexture: ctx.photoTexture, spectrumAt: this.engine.spectrumAt, engine: this.engine };
+    const env = { quality, aspect, fov: cam.fov, camera: cam, camSway: sway, renderHeight, pixelRatio: renderHeight / 960, photoTexture: ctx.photoTexture, spectrumAt: this.engine.spectrumAt, stage: set.tunnels.some((c) => c.type === 'stage'), engine: this.engine };
     const order = { photos: 0, tunnels: 0, meshes: 1, equalizers: 1.5, particles: 2 };
     for (const track of ['photos', 'tunnels', 'meshes', 'equalizers', 'particles']) {
       (set[track] || []).forEach((clip, idx) => {
@@ -145,7 +145,8 @@ class Slot {
         const a = audioFor(track === 'photos' ? 'photos' : track);
         const lenv = Object.assign(env, { local, dur: clip.dur, order: idx });
         e.layer.update(t, a, p, lenv);
-        if (track !== 'photos') { const ro = order[track] * 10 + idx; obj.traverse((o) => { o.renderOrder = ro; }); }
+        // «over»: también por encima de las fotos puestas delante (18), como el aro, que las enmarca
+        if (track !== 'photos') { const ro = CATALOG[track].byId[clip.type].over ? 19 + idx * 0.01 : order[track] * 10 + idx; obj.traverse((o) => { o.renderOrder = ro; }); }
       });
     }
     for (const [id, e] of this.pool) {

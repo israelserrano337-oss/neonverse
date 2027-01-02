@@ -44,8 +44,8 @@ JS = """async ({ items, t0, secs }) => {
   app.exporting = false;
   return { kicks: kicks.length, out };
 }"""
-ITEMS = [('tunnels', x) for x in ['rings', 'hexagons', 'spiral', 'cubes', 'laser', 'plasma', 'particles', 'portals', 'metal']] + \
-        [('equalizers', x) for x in ['reactor', 'pulsar', 'vortex', 'matrix']] + \
+ITEMS = [('tunnels', x) for x in ['rings', 'hexagons', 'spiral', 'cubes', 'laser', 'plasma', 'particles', 'portals', 'metal', 'stage']] + \
+        [('equalizers', x) for x in ['reactor', 'pulsar', 'vortex', 'matrix', 'halo']] + \
         [('meshes', x) for x in ['wavy', 'holographic', 'neural', 'electric', 'wavesurface', 'geometric']] + \
         [('particles', x) for x in ['stardust', 'orbit', 'sparks', 'fluid', 'smoke', 'metal', 'silk']] + [('photos', 'foto')]
 async def main():

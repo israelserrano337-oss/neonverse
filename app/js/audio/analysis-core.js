@@ -86,7 +86,9 @@ export function analyze(mono, sampleRate, progress = () => {}) {
   const rms = new Float32Array(N), peaks = new Float32Array(N);
   const flux = new Float32Array(N), kickFlux = new Float32Array(N), hatFlux = new Float32Array(N), bodyFlux = new Float32Array(N), lowDom = new Float32Array(N);
   const specRaw = new Float32Array(N * SPEC_BANDS);
+  const ampLow = new Float32Array(N), ampMid = new Float32Array(N), ampHigh = new Float32Array(N); // amplitud real (no logarítmica)
   const prev = new Float32Array(nb);
+  const thumpHi = Math.ceil(130 / binHz), midLo = Math.floor(350 / binHz), midHi = Math.floor(3500 / binHz);
   const kickHi = Math.ceil(160 / binHz), hatLo = Math.floor(5000 / binHz), bodyHi = Math.floor(2000 / binHz);
 
   for (let f = 0; f < N; f++) {
@@ -103,14 +105,16 @@ export function analyze(mono, sampleRate, progress = () => {}) {
     rms[f] = Math.sqrt(s2 / Math.max(1, h1 - h0));
     peaks[f] = pk;
     fft(re, im);
-    let fl = 0, kf = 0, hf = 0, bf = 0;
+    let fl = 0, kf = 0, hf = 0, bf = 0, eL = 0, eM = 0, eH = 0;
     for (let k = 1; k < nb; k++) {
-      const mag = Math.log1p(100 * Math.sqrt(re[k] * re[k] + im[k] * im[k]));
+      const p2 = re[k] * re[k] + im[k] * im[k], mag = Math.log1p(100 * Math.sqrt(p2));
+      if (k <= thumpHi) eL += p2; else if (k >= hatLo) eH += p2; else if (k >= midLo && k <= midHi) eM += p2;
       const d = mag - prev[k];
       if (d > 0) { fl += d; if (k <= kickHi) kf += d; else if (k >= hatLo) hf += d; else if (k <= bodyHi) bf += d; }
       prev[k] = mag;
       re[k] = mag; // reutilizar como magnitud logarítmica
     }
+    ampLow[f] = Math.sqrt(eL); ampMid[f] = Math.sqrt(eM); ampHigh[f] = Math.sqrt(eH);
     flux[f] = fl; kickFlux[f] = kf; hatFlux[f] = hf; bodyFlux[f] = bf;
     // dominio grave: ataque por bin en graves frente a medios (bombo ≫ 1; caja, palmada o ruido ≈ 1)
     lowDom[f] = Math.min(20, (kf / kickHi) / (bf / (bodyHi - kickHi) + 0.02));
@@ -156,8 +160,24 @@ export function analyze(mono, sampleRate, progress = () => {}) {
   // Envolvente de golpes para el tempo: flujo total + bombo
   const oenv = new Float32Array(N);
   for (let f = 0; f < N; f++) oenv[f] = 0.3 * onset[f] + 0.7 * kick[f]; // el bombo manda: el charles marca contratiempos
-  const tempo = estimateTempo(oenv);
-  const beats = trackBeats(oenv, tempo.period);
+  const tempo = estimateTempo(oenv, body);
+  // Para colocar los pulsos: subida de energía real. Bombo = graves; caja o palmada = medios y agudos a la vez
+  // (un platillo no tiene medios, una nota de bajo no tiene agudos)
+  // — lo que sube en los 50 ms siguientes, porque un bombo tarda ese tiempo en llenarse de graves
+  const up = (a) => {
+    const o = new Float32Array(N);
+    for (let f = 0; f < N; f++) {
+      let lo = a[f], hi = 0;
+      for (let k = Math.max(0, f - 2); k < f; k++) if (a[k] < lo) lo = a[k];
+      for (let k = f + 1; k <= Math.min(N - 1, f + 5); k++) if (a[k] > hi) hi = a[k];
+      o[f] = Math.max(0, hi - lo);
+    }
+    return normalize(o, 0.3, 0.985);
+  };
+  const thump = up(ampLow), upMid = up(ampMid), upHigh = up(ampHigh), clap = new Float32Array(N), drum = new Float32Array(N);
+  for (let f = 0; f < N; f++) { clap[f] = Math.min(upMid[f], upHigh[f]); drum[f] = 0.5 * thump[f] + 0.35 * clap[f] + 0.15 * oenv[f]; }
+  const exact = exactGrid([kick, body, hat], thump, clap, tempo.period / RATE, duration);
+  const beats = exact ? exact.beats : onPulse(trackBeats(drum, tempo.period), thump, clap);
   progress(0.85);
   const beatStrength = new Float32Array(beats.length);
   for (let i = 0; i < beats.length; i++) {
@@ -166,13 +186,16 @@ export function analyze(mono, sampleRate, progress = () => {}) {
     for (let k = f - 3; k <= f + 3; k++) if (k >= 0 && k < N) m = Math.max(m, 0.7 * kick[k] + 0.3 * onset[k]);
     beatStrength[i] = m;
   }
-  // Primer tiempo del compás: la fase con más bombo
+  // Primer tiempo del compás: bombo en el 1 (y algo en el 3) y caja en el 2 y el 4
   let downbeat = 0, best = -1;
+  const near = (arr, t) => { const f = Math.round(t * RATE); let m = 0; for (let k = Math.max(0, f - 3); k <= Math.min(N - 1, f + 3); k++) if (arr[k] > m) m = arr[k]; return m; };
+  const kAt = [0, 0, 0, 0], sAt = [0, 0, 0, 0];
+  for (let i = 0; i < beats.length; i++) { kAt[i % 4] += near(thump, beats[i]); sAt[i % 4] += near(clap, beats[i]); }
   for (let ph = 0; ph < 4; ph++) {
-    let s = 0;
-    for (let i = ph; i < beats.length; i += 4) s += beatStrength[i];
-    if (s > best) { best = s; downbeat = ph; }
+    const at = (x, k) => x[(ph + k) % 4], v = at(kAt, 0) + 0.4 * at(kAt, 2) + 0.8 * (at(sAt, 1) + at(sAt, 3) - at(sAt, 0)) - 0.2 * at(sAt, 2);
+    if (ph === 0 || v > best + 1e-6) { best = v; downbeat = ph; }
   }
+  if (exact) downbeat = exact.downbeat;
   const cumEnergy = new Float32Array(N), cumBass = new Float32Array(N);
   let ce = 0, cb = 0;
   for (let f = 0; f < N; f++) { ce += energy[f] / RATE; cb += bands.bass[f] / RATE; cumEnergy[f] = ce; cumBass[f] = cb; }
@@ -181,7 +204,7 @@ export function analyze(mono, sampleRate, progress = () => {}) {
   progress(1);
   return {
     rate: RATE, duration, frames: N, bpm: Math.round(bpm * 10) / 10, tempoConfidence: tempo.confidence,
-    bands, energy, onset, kick, hat, body, lowDom, spectrum, rms, peaks,
+    bands, energy, onset, kick, hat, body, lowDom, spectrum, rms, peaks, thump, clap,
     beats: Float64Array.from(beats), beatStrength, downbeat, cumEnergy, cumBass, sections,
   };
 }
@@ -197,48 +220,63 @@ function beatSlope(b) {
 function diffs(a) { const o = []; for (let i = 1; i < a.length; i++) o.push(a[i] - a[i - 1]); return o; }
 function median(a) { if (!a.length) return 0.5; const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; }
 
-/** Tempo por autocorrelación de la envolvente de golpes, con corrección de tempo a la mitad/doble. */
-export function estimateTempo(oenv) {
+/**
+ * Tempo por autocorrelación de la envolvente de golpes. No basta con que el pulso se repita: en un dembow, un trap o un funk
+ * el bombo cae a 3 semicorcheas y «pulsos» de 3/4 o 5/4 del real se parecen mucho entre sí. Por eso cada candidato se puntúa
+ * también por sus 2 tiempos y por su compás entero (4 tiempos), que solo se repite de verdad con el pulso correcto.
+ */
+export function estimateTempo(oenv, snare = null) {
   const N = oenv.length;
-  let mean = 0;
-  for (let i = 0; i < N; i++) mean += oenv[i];
-  mean /= N || 1;
-  let o = new Float32Array(N);
-  for (let i = 0; i < N; i++) o[i] = Math.max(0, oenv[i] - mean);
-  // Suavizado (los picos de 1 fotograma castigan los periodos no enteros, p. ej. 37,5 fotogramas a 160 BPM)
-  for (let pass = 0; pass < 2; pass++) {
-    const s = new Float32Array(N);
-    for (let i = 0; i < N; i++) s[i] = (o[Math.max(0, i - 2)] + 4 * o[Math.max(0, i - 1)] + 6 * o[i] + 4 * o[Math.min(N - 1, i + 1)] + o[Math.min(N - 1, i + 2)]) / 16;
-    o = s;
+  const minLag = Math.floor((60 / 200) * RATE), maxLag = Math.ceil((60 / 55) * RATE), last = Math.min(maxLag * 4 + 4, N - 1);
+  const ac = new Float32Array(maxLag * 4 + 6), lim = Math.min(N, RATE * 120); // basta con 2 minutos
+  let zero = 0;
+  for (const [src, weight] of [[oenv, 1], [snare, 0.6]]) { // el bombo manda; la caja y el cuerpo desempatan
+    if (!src) continue;
+    let mean = 0;
+    for (let i = 0; i < N; i++) mean += src[i];
+    mean /= N || 1;
+    let o = new Float32Array(N);
+    for (let i = 0; i < N; i++) o[i] = Math.max(0, src[i] - mean);
+    // Suavizado (los picos de 1 fotograma castigan los periodos no enteros, p. ej. 37,5 fotogramas a 160 BPM)
+    for (let pass = 0; pass < 2; pass++) {
+      const s = new Float32Array(N);
+      for (let i = 0; i < N; i++) s[i] = (o[Math.max(0, i - 2)] + 4 * o[Math.max(0, i - 1)] + 6 * o[i] + 4 * o[Math.min(N - 1, i + 1)] + o[Math.min(N - 1, i + 2)]) / 16;
+      o = s;
+    }
+    let z = 0; for (let i = 0; i < lim; i++) z += o[i] * o[i];
+    z /= lim || 1;
+    if (!(z > 0)) continue;
+    zero += weight;
+    for (let lag = Math.floor(minLag / 2); lag <= last; lag++) {
+      let s = 0;
+      for (let i = lag; i < lim; i++) s += o[i] * o[i - lag];
+      ac[lag] += (weight * s) / (lim - lag || 1) / z;
+    }
   }
-  const minLag = Math.floor((60 / 200) * RATE), maxLag = Math.ceil((60 / 55) * RATE);
-  const ac = new Float32Array(maxLag * 2 + 2);
-  const lim = Math.min(N, RATE * 120); // basta con 2 minutos
-  for (let lag = minLag; lag <= Math.min(maxLag * 2, N - 1); lag++) {
-    let s = 0;
-    for (let i = lag; i < lim; i++) s += o[i] * o[i - lag];
-    ac[lag] = s / (lim - lag || 1);
-  }
-  let bestLag = 0, bestScore = -1;
-  for (let lag = minLag; lag <= maxLag; lag++) {
-    const bpm = (60 * RATE) / lag;
-    const w = Math.exp(-0.5 * Math.pow(Math.log2(bpm / 125) / 0.9, 2)); // preferencia suave por tempos de baile
-    const score = (ac[lag] + 0.5 * (ac[lag * 2] || 0)) * w;
+  // Nivel de fondo: lo que se parece la canción a sí misma con cualquier desplazamiento
+  let base = 0, cnt = 0; for (let l = minLag; l <= last; l++) { base += ac[l]; cnt++; }
+  base /= cnt || 1;
+  /** Parecido con la canción desplazada x fotogramas (el mejor de ±1, sobre el fondo). */
+  const like = (x) => { const r = Math.round(x); if (r + 1 > last) return null; return (Math.max(ac[r - 1], ac[r], ac[r + 1]) - base) / (zero || 1); };
+  let bestLag = 0, bestScore = -Infinity;
+  for (let lag = minLag; lag <= maxLag; lag += 0.25) {
+    const bpm = (60 * RATE) / lag, w = Math.exp(-0.5 * Math.pow(Math.log2(bpm / 122) / 0.75, 2)); // preferencia suave por tempos de baile
+    let sum = 0, tot = 0;
+    for (const [m, k] of [[1, 1], [2, 0.9], [4, 2.2], [0.5, 0.25]]) { const v = like(lag * m); if (v === null) continue; sum += k * v; tot += k; }
+    const score = sum > 0 ? (sum / tot) * w : sum / tot;
     if (score > bestScore) { bestScore = score; bestLag = lag; }
   }
-  if (!bestLag) return { bpm: 120, period: RATE / 2, confidence: 0 };
-  // Interpolación parabólica
-  const y0 = ac[bestLag - 1] || 0, y1 = ac[bestLag], y2 = ac[bestLag + 1] || 0;
-  const den = y0 - 2 * y1 + y2;
-  let lag = bestLag + (den ? (0.5 * (y0 - y2)) / den : 0);
-  let bpm = (60 * RATE) / lag;
-  // Tempo a la mitad: si sale lento y al doble también hay ritmo claro, duplicar.
-  const half = Math.round(lag / 2);
-  if (bpm < 88 && half >= minLag && ac[half] > 0.55 * ac[bestLag]) { lag /= 2; bpm *= 2; }
-  if (bpm > 190) { lag *= 2; bpm /= 2; }
-  let total = 0; for (let l = minLag; l <= maxLag; l++) total += Math.max(0, ac[l]);
-  const confidence = total > 0 ? Math.min(1, (ac[Math.round(lag)] || 0) / (total / (maxLag - minLag + 1)) / 6) : 0;
-  return { bpm, period: lag, confidence };
+  if (!bestLag || !(zero > 0)) return { bpm: 120, period: RATE / 2, confidence: 0 };
+  // Ajuste fino: el pico del compás entero da cuatro veces más precisión que el del pulso
+  let lag = bestLag;
+  for (const m of [1, 2, 4]) {
+    const c = Math.round(lag * m); if (c + 3 > last) break;
+    let b = c; for (let l = c - 2; l <= c + 2; l++) if (ac[l] > ac[b]) b = l;
+    const y0 = ac[b - 1], y1 = ac[b], y2 = ac[b + 1], den = y0 - 2 * y1 + y2;
+    if (y1 >= y0 && y1 >= y2 && y1 > base) lag = (b + (den ? (0.5 * (y0 - y2)) / den : 0)) / m;
+  }
+  const confidence = Math.min(1, Math.max(0, bestScore * 2));
+  return { bpm: (60 * RATE) / lag, period: lag, confidence };
 }
 
 /** Seguimiento de golpes por programación dinámica (golpe a golpe; tolera derivas de tempo). */
@@ -271,6 +309,68 @@ export function trackBeats(oenv, period) {
   const dur = N / RATE;
   while (out.length && out[out.length - 1] + p < dur) out.push(out[out.length - 1] + p);
   return out;
+}
+
+/**
+ * El seguimiento puede quedarse a contratiempo cuando hay golpes entre pulsos (dembow, trap). Se prueba a correr toda la
+ * rejilla un cuarto, medio o tres cuartos de pulso, y se queda donde caen más golpes.
+ */
+function onPulse(beats, thump, clap) {
+  if (beats.length < 8) return beats;
+  const N = thump.length, top3 = (arr, f) => { let m = 0; for (let k = Math.max(0, f - 3); k <= Math.min(N - 1, f + 3); k++) if (arr[k] > m) m = arr[k]; return m; };
+  const at = (q) => { let v = 0; for (let i = 0; i + 1 < beats.length; i++) { const f = Math.round((beats[i] + q * (beats[i + 1] - beats[i])) * RATE); v += Math.max(top3(thump, f), 1.3 * top3(clap, f)); } return v; };
+  let q = 0, top = at(0);
+  for (const c of [0.25, 0.5, 0.75]) { const v = at(c); if (v > top * 1.02) { top = v; q = c; } }
+  if (!q) return beats;
+  const out = [], p = beats[1] - beats[0], first = beats[0] + q * p - p;
+  if (first >= 0) out.push(first);
+  for (let i = 0; i < beats.length; i++) { const t = beats[i] + q * ((i + 1 < beats.length ? beats[i + 1] - beats[i] : p)); if (t < N / RATE) out.push(t); }
+  return out;
+}
+
+/**
+ * La música hecha por ordenador lleva un tempo exacto. Se busca la única rejilla de semicorcheas que encaja con los golpes de
+ * toda la canción (sin temblor ni resbalones entre secciones), y después qué semicorchea es el pulso y cuál abre el compás:
+ * bombo en el 1, palmada en el 2 y el 4. Devuelve null si el tempo no es constante (batería tocada a mano, mezclas).
+ */
+export function exactGrid(envs, thump, clap, period, duration) {
+  const N = thump.length, pts = [];
+  for (const e of envs) for (let i = 2; i < N - 2; i++) if (e[i] > 0.25 && e[i] >= e[i - 1] && e[i] > e[i + 1] && e[i] >= e[i - 2] && e[i] > e[i + 2]) {
+    const d = e[i - 1] - 2 * e[i] + e[i + 1]; pts.push([(i + (d ? (0.5 * (e[i - 1] - e[i + 1])) / d : 0)) / RATE, e[i]]);
+  }
+  if (pts.length < 40 || duration < 8) return null;
+  const turn = (list, q) => { let re = 0, im = 0, w = 0; for (const [t, v] of list) { const a = (2 * Math.PI * t) / q; re += v * Math.cos(a); im += v * Math.sin(a); w += v; } return { r: Math.hypot(re, im) / (w || 1), a: Math.atan2(im, re), w }; };
+  // Tempo: el que más alinea todos los golpes. El paso es tan fino que al final de la canción el error no llega a 1/10 de semicorchea
+  const q0 = period / 4, step = (q0 * q0) / (duration * 5), half = Math.ceil((q0 * 0.012) / step);
+  let q = q0, top = -1;
+  for (let k = -half; k <= half; k++) { const r = turn(pts, q0 + k * step).r; if (r > top) { top = r; q = q0 + k * step; } }
+  for (let k = -4; k <= 4; k++) { const c = q + (k * step) / 5, r = turn(pts, c).r; if (r > top) { top = r; q = c; } }
+  const all = turn(pts, q);
+  // ¿Constante de verdad? Cada octavo de la canción tiene que caer en la misma fase
+  const parts = Array.from({ length: 8 }, () => []);
+  for (const o of pts) parts[Math.min(7, Math.floor((o[0] / duration) * 8))].push(o);
+  let same = 0, tot = 0;
+  for (const l of parts) { if (l.length < 6) continue; const t = turn(l, q); let d = t.a - all.a; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI)); tot += t.w; if (Math.abs(d) < 0.9) same += t.w; }
+  if (all.r < 0.22 || same < 0.75 * tot) return null;
+  // Golpes por posición del compás (16 semicorcheas) y la mejor de las 16 salidas posibles
+  const c0 = ((all.a / (2 * Math.PI)) * q + q) % q, K = new Float64Array(16), C = new Float64Array(16), n = new Float64Array(16);
+  const near = (arr, t) => { const f = Math.round(t * RATE); let m = 0; for (let k = Math.max(0, f - 3); k <= Math.min(N - 1, f + 3); k++) if (arr[k] > m) m = arr[k]; return m; };
+  for (let i = 0; c0 + i * q < duration; i++) { const t = c0 + i * q; K[i % 16] += near(thump, t); C[i % 16] += near(clap, t); n[i % 16]++; }
+  for (let i = 0; i < 16; i++) { K[i] /= n[i] || 1; C[i] /= n[i] || 1; }
+  for (const a of [K, C]) { const lo = Math.min(...a), d = Math.max(...a) - lo; for (let i = 0; i < 16; i++) a[i] = d > 0.08 ? (a[i] - lo) / d : 0; } // cada voz en su propia escala
+  let s = 0, best = -Infinity;
+  for (let h = 0; h < 16; h++) {
+    const k = (i) => K[(h + i) % 16], c = (i) => C[(h + i) % 16];
+    let v = 0; for (let b = 0; b < 16; b += 4) v += Math.max(k(b), 1.3 * c(b));
+    v += 1.5 * Math.min(k(0), k(4), k(8), k(12)); // bombo en los cuatro tiempos
+    const pure = (i) => Math.max(0, c(i) - 0.5 * k(i)); // el «clic» del bombo no es una palmada
+    v += 0.6 * (k(0) + 0.4 * k(8) + 0.8 * (pure(4) + pure(12) - pure(0)));
+    v += 0.2 * (c(3) + c(6) + c(11) + c(14)); // palmada de dembow
+    if (v > best + 1e-9) { best = v; s = h; }
+  }
+  const beats = [], first = s % 4;
+  for (let i = first; c0 + i * q < duration; i += 4) beats.push(c0 + i * q);
+  return { beats, downbeat: Math.round((s - first) / 4) % 4, bpm: 15 / q, r: all.r };
 }
 
 /** Secciones musicales alineadas a compases (intro, estrofa, subida, drop, pausa, final). */

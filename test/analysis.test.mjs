@@ -69,3 +69,36 @@ test('Pulso del bombo (2.9.7): sube antes del golpe, pico en el golpe y sin esca
   const atKick = a.at(k.t).kickPulse, before = a.at(k.t - PULSE_RISE / 2).kickPulse, after = a.at(k.t + 0.05).kickPulse;
   assert.ok(atKick >= before && atKick >= after, `el pico no cae en el golpe: ${before.toFixed(2)} ${atKick.toFixed(2)} ${after.toFixed(2)}`);
 });
+
+/** Patrón de 16 semicorcheas: k bombo, s caja o palmada, h charles. */
+function pattern(bpm, k, s, h, seconds = 30, sr = 44100, drift = 0) {
+  const x = new Float32Array(seconds * sr); let r = 7; const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647) * 2 - 1;
+  const put = (t0, f) => { const a = Math.floor(t0 * sr); for (let i = 0; i < sr * 0.25 && a + i < x.length; i++) x[a + i] += f(i / sr); };
+  const at = []; let t = 0;
+  for (let n = 0; t < seconds; n++) {
+    at.push(t); const c = n % 16;
+    if (k[c] === 'k') put(t, (u) => 0.8 * Math.sin(2 * Math.PI * (50 * u - 9 * Math.exp(-u * 35))) * Math.exp(-u * 14) + (u < 0.004 ? rnd() * 0.08 : 0));
+    if (s[c] === 's') put(t, (u) => 0.35 * rnd() * Math.exp(-u * 22) + 0.25 * Math.sin(2 * Math.PI * 190 * u) * Math.exp(-u * 25));
+    if (h[c] === 'h') put(t, (u) => 0.1 * rnd() * Math.exp(-u * 80));
+    t += 15 / (bpm * (1 + drift * Math.sin(t * 0.5)));
+  }
+  return { mono: x, sr, at };
+}
+const phaseError = (beats, q) => { const e = beats.filter((t) => t > 2).map((t) => Math.abs(t / q - Math.round(t / q)) * q); return e.reduce((a, b) => a + b, 0) / e.length; };
+
+test('Tempo en ritmos sincopados (2.18.0): un dembow a 125 no sale como 100, y los pulsos no caen a contratiempo', () => {
+  for (const [name, bpm, k, s] of [['3-3-2 con palmada', 125, 'k..k..k.k..k..k.', '....s.......s...'], ['dembow', 95, 'k...k...k...k...', '...s..s....s..s.'], ['trap', 140, 'k.....k...k.....', '........s.......'], ['hip-hop', 90, 'k......k..k.....', '....s.......s...'], ['afro', 115, 'k..k..k...k.k...', '....s.......s..s']]) {
+    const { mono, sr } = pattern(bpm, k, s, 'h.h.h.h.h.h.h.h.'), r = analyze(mono, sr);
+    assert.ok(Math.abs(r.bpm - bpm) < 0.3, `${name}: ${r.bpm} en vez de ${bpm}`);
+    assert.ok(phaseError([...r.beats], 60 / bpm) < 0.03, `${name}: pulsos a ${Math.round(phaseError([...r.beats], 60 / bpm) * 1000)} ms`);
+    const bar = (r.beats[r.downbeat + 4] / (60 / bpm)) % 2; assert.ok(Math.min(bar, 2 - bar) < 0.1, `${name}: el compás empieza en el tiempo ${bar}`);
+  }
+});
+
+test('Rejilla exacta con tempo constante, y pulsos medidos uno a uno si el tempo varía', () => {
+  const fix = pattern(125, 'k...k...k...k...', '....s.......s...', '..h...h...h...h.'), a = analyze(fix.mono, fix.sr), d = [...a.beats].slice(1).map((t, i) => t - a.beats[i]);
+  assert.ok(Math.max(...d) - Math.min(...d) < 1e-6, 'sin temblor');
+  const live = pattern(110, 'k...k...k...k...', '....s.......s...', '..h...h...h...h.', 40, 44100, 0.05), b = analyze(live.mono, live.sr), near = live.at.filter((_, i) => i % 4 === 0);
+  const e = [...b.beats].filter((t) => t > 3 && t < 37).map((t) => Math.min(...near.map((x) => Math.abs(x - t)))).sort((x, y) => x - y);
+  assert.ok(e[Math.floor(e.length * 0.8)] < 0.06, `con tempo variable: ${e[Math.floor(e.length * 0.8)]}`);
+});

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze } from '../app/js/audio/analysis-core.js';
 import { Analysis } from '../app/js/audio/analysis.js';
-import { defaultBeatSync, upgradeBeatSync, buildEvents, clipsAt, stateAt, setModeAt, addNudge, photoIndex, BS_COOLDOWN, BS_PACES } from '../app/js/beatsync/BeatSync.js';
+import { defaultBeatSync, upgradeBeatSync, modeList, buildEvents, clipsAt, stateAt, setModeAt, addNudge, photoIndex, BS_COOLDOWN, BS_PACES } from '../app/js/beatsync/BeatSync.js';
 import { newProject } from '../app/js/core/store.js';
 import { evaluate, setPhotoProvider } from '../app/js/timeline/model.js';
 import { synthTrack, drumKit } from './helpers.mjs';
@@ -121,15 +121,24 @@ test('AUTO RITMO sigue la rejilla aunque la canción empiece con el audio recort
   assert.ok(t.length > 20);
 });
 
-test('los proyectos anteriores pasan una sola vez de AUTO KICK a AUTO RITMO', () => {
+test('los proyectos con AUTO KICK pasan una sola vez a AUTO RITMO en toda la canción', () => {
   const old = { ...defaultBeatSync(), enabled: true, baseMode: 'kick', resume: 'kick' }; delete old.gen;
   const up = upgradeBeatSync(old);
-  assert.equal(up.baseMode, 'smart'); assert.equal(up.resume, 'smart'); assert.equal(up.gen, 2);
-  // tocar AUTO RITMO con la música parada a mitad dejaba la primera parte en AUTO KICK
-  assert.deepEqual(upgradeBeatSync({ ...old, changes: [{ t: 20, mode: 'smart' }] }).changes, []);
-  // lo que alguien eligió a propósito se respeta: otros modos, cambios grabados y AUTO KICK puesto después
-  assert.equal(upgradeBeatSync({ ...old, baseMode: 'two' }).baseMode, 'two');
-  const mix = upgradeBeatSync({ ...old, changes: [{ t: 9, mode: 'half' }] });
-  assert.equal(mix.baseMode, 'kick'); assert.equal(mix.changes.length, 1);
+  assert.equal(up.baseMode, 'smart'); assert.equal(up.resume, 'smart'); assert.equal(up.gen, 3);
+  // haber probado otros modos mientras sonaba, aunque fuera después del minuto exportado, dejaba el vídeo en AUTO KICK (2.18.1)
+  for (const changes of [[{ t: 20, mode: 'smart' }], [{ t: 61, mode: 'smart' }, { t: 64, mode: 'two' }]]) for (const gen of [undefined, 2]) {
+    const u = upgradeBeatSync({ ...old, gen, changes });
+    assert.equal(u.baseMode, 'smart'); assert.deepEqual(u.changes, []);
+  }
+  assert.equal(upgradeBeatSync({ ...old, baseMode: 'beat', changes: [{ t: 1, mode: 'kick' }] }).changes.length, 0);
+  // sin AUTO KICK no se toca nada, y lo que se elija después se respeta
+  const two = upgradeBeatSync({ ...old, baseMode: 'two', changes: [{ t: 9, mode: 'half' }] });
+  assert.equal(two.baseMode, 'two'); assert.equal(two.changes.length, 1);
   assert.equal(upgradeBeatSync({ ...up, baseMode: 'kick' }).baseMode, 'kick');
+});
+
+test('modeList cuenta qué modos suenan y desde cuándo', () => {
+  assert.deepEqual(modeList(cfgOf()).map((x) => x.label), ['AUTO RITMO']);
+  const l = modeList(cfgOf({ baseMode: 'kick', changes: [{ t: 8, mode: 'two' }, { t: 90, mode: 'half' }] }), 60);
+  assert.deepEqual(l, [{ t: 0, label: 'AUTO KICK' }, { t: 8, label: '2 BEATS' }]);
 });

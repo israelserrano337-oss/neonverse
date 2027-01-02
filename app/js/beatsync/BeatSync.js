@@ -27,17 +27,25 @@ export const BS_LOOKS = [{ value: 'full', label: 'Pantalla completa' }, { value:
 export const BS_COOLDOWN = 1 / 6;
 
 export function defaultBeatSync() {
-  return { enabled: false, baseMode: 'smart', resume: 'smart', pace: 'normal', snare: false, sensitivity: 0.5, transition: 'zoom', speed: 0.7, order: 'sequential', seed: 1, look: 'full', changes: [], nudges: [], gen: 2 };
+  return { enabled: false, baseMode: 'smart', resume: 'smart', pace: 'normal', snare: false, sensitivity: 0.5, transition: 'zoom', speed: 0.7, order: 'sequential', seed: 1, look: 'full', changes: [], nudges: [], gen: 3 };
 }
 /**
- * Completa la configuración guardada. Hasta la 2.18.0, AUTO KICK venía puesto de fábrica: esos proyectos pasan una sola vez a AUTO RITMO
- * (con AUTO KICK la foto se quedaba parada donde no hay bombos). Lo que se elija después se respeta.
+ * Completa la configuración guardada. Hasta la 2.18.0, AUTO KICK venía puesto de fábrica: los proyectos que lo llevan en cualquier punto
+ * pasan una sola vez a AUTO RITMO en toda la canción. Lo que se elija después (gen 3) se respeta.
+ * La 2.18.1 dejaba fuera los que tenían otros modos grabados más adelante, y el vídeo seguía en AUTO KICK.
  */
 export function upgradeBeatSync(saved) {
   const out = Object.assign(defaultBeatSync(), saved || {});
-  if (saved && saved.gen === undefined && out.baseMode === 'kick' && out.changes.every((c) => c.mode === 'kick' || c.mode === 'smart')) { out.baseMode = 'smart'; out.changes = []; if (out.resume === 'kick') out.resume = 'smart'; }
-  out.gen = 2;
+  if (movesToSmart(saved)) { out.baseMode = 'smart'; out.changes = []; out.resume = 'smart'; }
+  out.gen = 3;
   return out;
+}
+export const movesToSmart = (saved) => !!saved && (saved.gen ?? 1) < 3 && (saved.baseMode === 'kick' || (saved.changes || []).some((c) => c.mode === 'kick'));
+/** Modos que suenan en la canción, en orden: [{t, label}]. Con más de uno, hay cambios grabados. */
+export function modeList(cfg, duration = Infinity) {
+  const name = (m) => BS_MODES.find((x) => x.value === m)?.label || 'sin cambio automático';
+  const l = [{ t: 0, mode: cfg.baseMode }, ...cfg.changes.filter((c) => c.t < duration)].filter((x, i, all) => !i || all[i - 1].mode !== x.mode);
+  return l.map((x) => ({ t: x.t, label: name(x.mode) }));
 }
 
 /** Modo vigente en t ('smart' | 'half' | 'beat' | 'two' | 'kick' | 'off'). */

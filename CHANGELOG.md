@@ -1,5 +1,10 @@
 # Cambios
 
+## 2.18.2 — 02-01-2027
+- **Tocar un modo de Beat-Sync vale siempre para toda la canción**, suene o no. Antes, si sonaba, solo valía desde ese instante: el principio del vídeo seguía con el modo anterior sin que se notara. Para cambiar de modo a mitad de canción está «Grabar cambios de modo mientras suena (avanzado)», apagado al abrir la app.
+- **Ahora sí: los proyectos con AUTO KICK pasan a AUTO RITMO.** La 2.18.1 dejaba fuera los que tenían otros modos grabados más adelante. Pasa una sola vez, con aviso; si luego eliges AUTO KICK, se respeta. Los proyectos con otros modos no cambian.
+- **Se ve qué modo llevará el vídeo.** El Exportador dice el modo de las fotos y cuántos cambios habrá, y Beat-Sync avisa si hay cambios de modo grabados y dónde empiezan.
+
 ## 2.18.1 — 02-01-2027
 - **Exporta y se ve más rápido.** La 2.18.0 bajó de 55 a 37 FPS al exportar en un iPhone. Con fotos, aro y escenario, cada fotograma cuesta ahora casi la mitad que en la 2.18.0 y menos que en la 2.17.0, con la misma imagen. Los haces y el humo se pintan en una pasada pequeña, las ondas del aro solo donde brillan y el color de las barras una vez por barra.
 - **Las fotos cuestan mucho menos en cualquier proyecto.** Se dibujaban con 18 000 triángulos que solo usa el efecto «Profundidad», y cada punto recorría los 13 filtros aunque no hubiera ninguno puesto.

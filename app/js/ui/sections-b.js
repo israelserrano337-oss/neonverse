@@ -14,6 +14,7 @@ import { EFFECTS, EFFECT_PARAMS, LIGHTING_PARAMS } from '../studios/effects.js';
 import { PALETTE_PRESETS, PALETTE_PARAMS, PROJECT_PALETTE, allPalettes, applyProjectPalette, choosePalette, followsProject, isDirectorLight, isDirectorTint } from '../studios/palettes.js';
 import { EXPORT_PRESETS, RESOLUTIONS, QUALITIES, DURATIONS, STARTS, ENCODERS, outputSize, bitrateFor, exportRange, pickEncoder } from '../export/Exporter.js';
 import { clipLabel } from '../timeline/TimelineView.js';
+import { modeList } from '../beatsync/BeatSync.js';
 import { isIOS, shareVideo } from '../export/mobile.js';
 import { CrashGuard, OPS } from '../core/crashguard.js';
 import { readViewport, missingStrip } from './viewport.js';
@@ -233,6 +234,7 @@ export function renderExport(app, body) {
     const parts = [['tunnels', 'túnel(es)'], ['meshes', 'malla(s)'], ['equalizers', 'ecualizador(es)'], ['particles', 'partículas']].filter(([k]) => n(k)).map(([k, l]) => `${n(k)} ${l}`);
     body.append(group('Contenido del vídeo', true,
       el('p', { class: 'hint' }, (t3 ? 'Línea de tiempo: ' : 'Capas de los estudios (combinadas, todo el vídeo): ') + (parts.join(' · ') || 'nada') + (p.photos.length ? (p.showPhotos === false ? ' · fotos ocultas' : ` · ${p.photos.length} foto(s)`) : ' · sin fotos')),
+      app.bsActive() && p.showPhotos !== false ? el('p', { class: 'hint bs-mode' }, `Cambio de fotos: ${modeList(p.beatSync, app.store.duration).map((x, i) => (i ? `desde ${formatTime(x.t)} ` : '') + x.label).join(' · ')} (${app.bsEvents().filter((e) => e.t > r0 && e.t < r1).length} cambios en el vídeo)`) : null,
       p.photos.length ? toggle({ label: 'Incluir las fotos', value: p.showPhotos !== false, onChange: (v) => { app.store.commit(v ? 'Mostrar fotos' : 'Ocultar fotos', (pp) => { pp.showPhotos = v; }); app.renderSection(); } }) : null,
       !t3 ? btnRow(button('Editar túneles', () => app.go('tunnels')), button('Mallas', () => app.go('meshes')), button('Ecualizadores', () => app.go('equalizers')), button('✨ Auto Director', () => app.go('director'))) : null));
   }

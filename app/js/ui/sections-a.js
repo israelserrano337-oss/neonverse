@@ -14,7 +14,7 @@ import { PHOTO_SETTINGS, PHOTO_CLIP_PARAMS, PHOTO_FX } from '../studios/photos.j
 import { FILTERS } from '../studios/effects.js';
 import { TRANSITIONS, TRANSITION_PARAMS } from '../studios/transitions.js';
 import { addClip, has3D, seedStudio, keepChosen } from '../timeline/model.js';
-import { BS_MODES, BS_PACES, BS_TRANSITIONS, BS_LOOKS, modeAt } from '../beatsync/BeatSync.js';
+import { BS_MODES, BS_PACES, BS_TRANSITIONS, BS_LOOKS, modeAt, modeList } from '../beatsync/BeatSync.js';
 import { SLIDE_EVERY, SLIDE_LOOKS, SLIDE_HITFX, isHitMode } from '../timeline/slideshow.js';
 
 const $f = (id) => document.getElementById(id);
@@ -361,11 +361,12 @@ function beatSyncPanel(app) {
   const master = toggle({ label: 'Usar Beat-Sync (sustituye al pase fijo de la pista de fotos)', value: bs.enabled, onChange: (v) => { app.bsSet({ enabled: v }, v ? 'Activar Beat-Sync' : 'Desactivar Beat-Sync'); app.renderSection(); } });
   const box = group('BEAT-SYNC PHOTO ENGINE PRO', true,
     master,
-    el('p', { class: 'hint' }, 'Velocidad de cambio. Con la música parada vale para toda la canción; mientras suena, queda grabada desde ese instante:'),
+    el('p', { class: 'hint' }, 'Velocidad de cambio, para toda la canción (suene o no):'),
     modes, autoT,
     select({ label: 'AUTO RITMO: cuántos cambios', options: BS_PACES.map((x) => ({ value: x.value, label: x.label })), value: bs.pace || 'normal', onChange: (v) => app.bsSet({ pace: v }, 'Beat-Sync: cuántos cambios') }),
     btnRow(button('⏮ PREVIOUS', () => app.bsNudge(-1), 'ghost-btn', { title: 'Foto anterior (tecla B)' }), button('NEXT ⏭', () => app.bsNudge(1), 'neon-btn small', { title: 'Foto siguiente (tecla N)' })),
     status,
+    toggle({ label: 'Grabar cambios de modo mientras suena (avanzado)', value: !!app.bsRecord, onChange: (v) => { app.bsRecord = v; toast(v ? 'Cada modo que toques mientras suena empezará en ese instante' : 'Cada modo que toques valdrá para toda la canción'); } }),
     slider({ label: 'Sensibilidad de detección (AUTO KICK)', min: 0, max: 1, step: 0.01, value: bs.sensitivity, ...live('sensitivity', 'Beat-Sync: sensibilidad') }),
     toggle({ label: 'AUTO KICK: incluir también la caja (snare)', value: bs.snare, onChange: (v) => app.bsSet({ snare: v }, 'Beat-Sync: caja') }),
     select({ label: 'Transición', options: BS_TRANSITIONS, value: bs.transition, onChange: (v) => app.bsSet({ transition: v }, 'Beat-Sync: transición') }),
@@ -379,7 +380,8 @@ function beatSyncPanel(app) {
     for (const k in btns) btns[k].classList.toggle('on', on && cur === k);
     autoT.input.checked = cur !== 'off';
     const st = app.bsState(t);
-    status.textContent = st ? `Foto ${st.index + 1}/${app.store.project.photos.length}${st.photo ? ' · ' + st.photo.name.slice(0, 18) : ''} · cambio ${st.event}/${st.total} · ${cur === 'off' ? 'automático apagado' : BS_MODES.find((m) => m.value === cur)?.label}` : 'Motor desactivado: manda la pista de fotos de la línea de tiempo.';
+    const all = modeList(app.store.project.beatSync, app.store.duration), mix = all.length > 1 ? ` · Cambios de modo grabados: ${all.map((x) => `${formatTime(x.t)} ${x.label}`).join(' → ')}` : '';
+    status.textContent = st ? `Foto ${st.index + 1}/${app.store.project.photos.length}${st.photo ? ' · ' + st.photo.name.slice(0, 18) : ''} · cambio ${st.event}/${st.total} · ${cur === 'off' ? 'automático apagado' : BS_MODES.find((m) => m.value === cur)?.label}${mix}` : 'Motor desactivado: manda la pista de fotos de la línea de tiempo.';
   };
   tick(app.player.time);
   app.sectionTick = (t) => tick(t);

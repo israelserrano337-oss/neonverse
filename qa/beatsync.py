@@ -1,5 +1,5 @@
 # Verificación del BEAT-SYNC PHOTO ENGINE PRO en Chrome real:
-#  A) al cargar música + fotos se activa en AUTO KICK;  B) cambios de modo, NEXT y PREVIOUS mientras suena (sin parar la música,
+#  A) al cargar música + fotos se activa en AUTO RITMO;  B) cambios de modo, NEXT y PREVIOUS mientras suena (sin parar la música,
 #  sin crear otro AudioContext);  C) el MP4 exportado muestra, fotograma a fotograma, la misma foto que la vista previa;
 #  D) destellos por segundo de cada transición en el modo más rápido;  E) coste del motor por fotograma.
 import asyncio, os, subprocess, time, base64, json, sys
@@ -56,14 +56,14 @@ async def main():
             await page.set_input_files('#file-photos', sorted(['/tmp/qa/colors/' + f for f in os.listdir('/tmp/qa/colors')]))
             await page.wait_for_function('window.neon.store.project.photos.length >= 6 && window.neon.store.project.beatSync.enabled', timeout=30000)
             print('A) Carga de música y fotos')
-            ST = "(() => { const a = window.neon, ev = a.bsEvents(); const k = a.analysis.drumHits({ mode: 'kicks', minGap: 0.2, sensitivity: 0.5 }).map(h => h.t); return { mode: a.store.project.beatSync.baseMode, events: ev.length - 1, kicks: k.length, allOnKick: ev.slice(1).every(e => k.some(x => Math.abs(x - e.t) < 0.011)), bpm: a.analysis.bpm, clips: a.store.project.timeline.tracks.photos.length }; })()"
+            ST = "(() => { const a = window.neon, ev = a.bsEvents(); const k = a.analysis.drumHits({ mode: 'kicks', minGap: 0.2, sensitivity: 0.5 }).map(h => h.t); return { mode: a.store.project.beatSync.baseMode, events: ev.length - 1, kicks: k.length, extra: ev.slice(1).filter(e => !k.some(x => Math.abs(x - e.t) < 0.011)).length, sinCambio: k.filter(x => x > 0.05 && !ev.some(e => Math.abs(x - e.t) < 0.011)).length, bpm: a.analysis.bpm, clips: a.store.project.timeline.tracks.photos.length }; })()"
             st = await page.evaluate(ST)
             check('motor activado en AUTO RITMO al cargar las fotos', st['mode'] == 'smart', st)
             sm = await page.evaluate("(() => { const a = window.neon, e = a.bsEvents().slice(1).map(x => x.t), bar = 240 / a.analysis.bpm; const off = e.map(t => { const p = a.analysis.beatPos(t); return Math.abs(p - Math.round(p)) * 60 / a.analysis.bpm; }); return { peor: Math.max(...off), hueco: Math.max(...e.map((t, i) => t - (i ? e[i - 1] : 0))), bar }; })()")
             check('AUTO RITMO: todos los cambios en un pulso y como mucho un compás sin cambiar', sm['peor'] < 0.075 and sm['hueco'] < sm['bar'] + 0.15, sm)
             await page.evaluate("window.neon.bsMode('kick')")
             st = await page.evaluate(ST)
-            check('AUTO KICK: cada bombo detectado produce un cambio y cada cambio cae en un bombo', st['allOnKick'] and abs(st['events'] - st['kicks']) <= 2, st)
+            check('AUTO KICK: cada bombo detectado produce un cambio y cada cambio cae en un bombo', st['extra'] == 0 and st['sinCambio'] <= 2, st)
             check('la carga de fotos sigue creando el pase de la pista de fotos (no se rompe lo anterior)', st['clips'] > 0)
             for m, per in [('half', 2), ('beat', 1), ('two', 0.5)]:
                 r = await page.evaluate("(m) => { const a = window.neon; a.bsMode(m); const ev = a.bsEvents().slice(1).filter(e => e.t > 4 && e.t < 20); const beats = 16 / (60 / a.analysis.bpm); return [ev.length, beats]; }", m)
@@ -75,6 +75,10 @@ async def main():
             async def snap(tag):
                 s = await page.evaluate("(() => { const a = window.neon, s = a.bsState(); return { t: +a.player.time.toFixed(2), playing: a.player.playing, idx: s.index, mode: s.mode, ac: window.__ac }; })()"); s['tag'] = tag; log.append(s); return s
             s0 = await snap('inicio')
+            await page.click('.seg button:has-text("2 BEATS")'); tc = await page.evaluate("window.neon.store.project.beatSync")
+            check('tocar un modo mientras suena vale para toda la canción', tc['baseMode'] == 'two' and not tc['changes'], tc['changes'])
+            await page.click('.seg button:has-text("AUTO KICK")')
+            await page.click('label.toggle:has-text("Grabar cambios de modo") input')
             await page.click('.seg button:has-text("1/2 BEAT")'); await page.wait_for_timeout(1500); s1 = await snap('1/2 BEAT')
             await page.click('.seg button:has-text("2 BEATS")'); await page.wait_for_timeout(1500); s2 = await snap('2 BEATS')
             # NEXT y PREVIOUS: se pausa el automático un instante para medir solo el efecto del botón

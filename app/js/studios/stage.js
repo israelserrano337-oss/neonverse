@@ -37,7 +37,7 @@ export function haloLevels(at, t, { gain = 1, fall = 1, kick = 0, ages = [] } = 
   const low = (i) => 0.5 * gain * (1 - (i / 8) ** 2);
   for (let i = 0; i < 8; i++) {
     level[i] += low(i) * Math.min(1, kick);
-    for (const g of ages) if (g >= 0) peak[i] = Math.max(peak[i], 0.35 * gain + low(i) - drop(g));
+    for (const g of ages) if (g >= 0) peak[i] = Math.max(peak[i], 0.35 * gain + low(i) - drop(g) - 2 * g * g); // caen más deprisa: el siguiente bombo llega enseguida
     peak[i] = Math.max(peak[i], level[i]);
   }
   const sharp = (a) => a.map((v, i) => { let s = 0, n = 0; for (let j = Math.max(0, i - 2); j <= Math.min(BANDS - 1, i + 2); j++) { s += a[j]; n++; } return Math.max(0, v + 1.1 * (v - s / n)); });
@@ -147,9 +147,10 @@ export function buildHalo(p, env) {
       const half = tan * D, cy = ringY(env.aspect) * half;
       group.position.set(0, cy, -D);
       group.rotation.set(p.tilt || 0, 0.3 * (p.orbit ?? 0.35) * Math.sin(t * 0.23), 0);
-      const react = Math.min(1.5, p.react ?? 1), at = env.spectrumAt || ((_, out) => { out.set(a.spectrum); return out; });
+      // por encima de lo normal crecen a la mitad: con todo al máximo las barras llenaban el cuadro de golpe
+      const calm = (v) => (v > 1 ? 1 + (v - 1) * 0.5 : v), react = calm(Math.min(1.5, p.react ?? 1)), at = env.spectrumAt || ((_, out) => { out.set(a.spectrum); return out; });
       const { level, peak } = haloLevels(at, t, { gain: react * (a.gain ?? 1), fall: 1 / Math.max(0.2, p.trail ?? 1), kick: a.kickPulse ?? a.beat ?? 0, ages: [a.kickAge0, a.kickAge1, a.kickAge2] });
-      const H = 10.5 * (p.height ?? 1), B = bars.geometry.attributes.aBar, C = caps.geometry.attributes.aBar;
+      const H = 10.5 * calm(p.height ?? 1), B = bars.geometry.attributes.aBar, C = caps.geometry.attributes.aBar;
       for (let i = 0, n = 0; i < SIDE; i++) {
         const u = (i + 0.5) / SIDE, k = 0.03 + (1 - u) * 0.87, v = between(level, k), col = u < 0.12 ? 0.6666 : 0.6666 * Math.min(1, (u - 0.12) / 0.66);
         const out = 0.3 + H * v, inn = Math.min(R0 * 0.8, 0.25 + H * 0.42 * v), top = Math.max(out, 0.3 + H * Math.max(v, between(peak, k))) + 0.5;

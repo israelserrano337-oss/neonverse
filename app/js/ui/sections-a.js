@@ -14,7 +14,7 @@ import { PHOTO_SETTINGS, PHOTO_CLIP_PARAMS, PHOTO_FX } from '../studios/photos.j
 import { FILTERS } from '../studios/effects.js';
 import { TRANSITIONS, TRANSITION_PARAMS } from '../studios/transitions.js';
 import { addClip, has3D, seedStudio, keepChosen } from '../timeline/model.js';
-import { BS_MODES, BS_TRANSITIONS, BS_LOOKS, modeAt } from '../beatsync/BeatSync.js';
+import { BS_MODES, BS_PACES, BS_TRANSITIONS, BS_LOOKS, modeAt } from '../beatsync/BeatSync.js';
 import { SLIDE_EVERY, SLIDE_LOOKS, SLIDE_HITFX, isHitMode } from '../timeline/slideshow.js';
 
 const $f = (id) => document.getElementById(id);
@@ -346,6 +346,7 @@ function beatSyncPanel(app) {
     master,
     el('p', { class: 'hint' }, 'Velocidad de cambio (se puede cambiar mientras suena; cada cambio queda grabado en su instante):'),
     modes, autoT,
+    select({ label: 'AUTO RITMO: cuántos cambios', options: BS_PACES.map((x) => ({ value: x.value, label: x.label })), value: bs.pace || 'normal', onChange: (v) => app.bsSet({ pace: v }, 'Beat-Sync: cuántos cambios') }),
     btnRow(button('⏮ PREVIOUS', () => app.bsNudge(-1), 'ghost-btn', { title: 'Foto anterior (tecla B)' }), button('NEXT ⏭', () => app.bsNudge(1), 'neon-btn small', { title: 'Foto siguiente (tecla N)' })),
     status,
     slider({ label: 'Sensibilidad de detección (AUTO KICK)', min: 0, max: 1, step: 0.01, value: bs.sensitivity, ...live('sensitivity', 'Beat-Sync: sensibilidad') }),

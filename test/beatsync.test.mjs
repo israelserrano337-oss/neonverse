@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze } from '../app/js/audio/analysis-core.js';
 import { Analysis } from '../app/js/audio/analysis.js';
-import { defaultBeatSync, buildEvents, clipsAt, stateAt, setModeAt, addNudge, photoIndex, BS_COOLDOWN } from '../app/js/beatsync/BeatSync.js';
+import { defaultBeatSync, buildEvents, clipsAt, stateAt, setModeAt, addNudge, photoIndex, BS_COOLDOWN, barLevels, BS_PACES } from '../app/js/beatsync/BeatSync.js';
 import { newProject } from '../app/js/core/store.js';
 import { evaluate, setPhotoProvider } from '../app/js/timeline/model.js';
 import { synthTrack, drumKit } from './helpers.mjs';
@@ -99,4 +99,24 @@ test('Función pura del tiempo: evaluar en cualquier orden da lo mismo (base de 
   const e = buildEvents(p.beatSync, A, 0, SEC);
   for (const x of e.slice(1)) { const top = evaluate(p, x.t + 0.001).A.photos.at(-1); assert.equal(top.event, e.indexOf(x)); }
   setPhotoProvider(null);
+});
+
+test('AUTO RITMO (2.18.0): siempre en un pulso, sin huecos, y más rápido en lo fuerte que en lo tranquilo', () => {
+  const { mono, sr } = synthTrack({ bpm: 128, seconds: 60, breakAt: 30, breakLen: 15 }), a = new Analysis(analyze(mono, sr)), beat = 60 / 128;
+  assert.equal(defaultBeatSync().baseMode, 'smart', 'es el modo de los proyectos nuevos');
+  const at = (pace) => buildEvents(cfgOf({ pace }), a, 0, 60).slice(1).map((e) => e.t);
+  const t = at('normal');
+  for (const x of t) { const p = a.beatPos(x), off = Math.abs(p - Math.round(p)) * beat; assert.ok(off < 0.075, `cambio en ${x}: a ${off.toFixed(3)} s del pulso`); }
+  const gaps = t.slice(1).map((x, i) => x - t[i]);
+  assert.ok(Math.max(...gaps) < beat * 4 + 0.1, `hueco de ${Math.max(...gaps)}`); assert.ok(Math.min(...gaps) > beat * 0.8, `dos seguidos a ${Math.min(...gaps)}`);
+  const n = (x0, x1) => t.filter((x) => x >= x0 && x < x1).length / (x1 - x0);
+  assert.ok(n(8, 28) > 2 * n(32, 43), `fuerte ${n(8, 28).toFixed(2)}/s, pausa ${n(32, 43).toFixed(2)}/s`);
+  assert.ok(at('calm').length < t.length && at('fast').length > t.length, 'tranquilo < normal < rápido');
+  assert.equal(barLevels(a).level[6], 2); assert.equal(BS_PACES.length, 3);
+});
+
+test('AUTO RITMO sigue la rejilla aunque la canción empiece con el audio recortado', () => {
+  const t = buildEvents(cfgOf({}), A, 3.3, 20).slice(1).map((e) => e.t + 3.3);
+  for (const x of t) { const p = A.beatPos(x); assert.ok(Math.abs(p - Math.round(p)) * 60 / A.bpm < 0.075); }
+  assert.ok(t.length > 20);
 });

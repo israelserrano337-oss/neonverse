@@ -644,7 +644,7 @@ class App {
   bsSet(patch, label = 'Beat-Sync') { this.store.commit(label, (p) => { Object.assign(p.beatSync, patch); }); }
   /** Cambia el modo desde el cursor (en reproducción queda grabado en ese instante; la música no se detiene). */
   bsMode(mode) { const t = this.player.playing || this.player.time > 0.05 ? this.player.time : 0; this.store.commit('Beat-Sync: modo', (p) => { p.beatSync.enabled = true; setModeAt(p.beatSync, t, mode); }); }
-  bsAuto(on) { const cur = modeAt(this.store.project.beatSync, this.player.time); if (on === (cur !== 'off')) return; this.bsMode(on ? this.store.project.beatSync.resume || 'kick' : 'off'); }
+  bsAuto(on) { const cur = modeAt(this.store.project.beatSync, this.player.time); if (on === (cur !== 'off')) return; this.bsMode(on ? this.store.project.beatSync.resume || 'smart' : 'off'); }
   /** NEXT (+1) / PREVIOUS (−1) en el instante actual. */
   bsNudge(d) { if (!this.store.project.photos.length) return; const t = this.player.time; this.store.commit(d > 0 ? 'Beat-Sync: NEXT' : 'Beat-Sync: PREVIOUS', (p) => { p.beatSync.enabled = true; addNudge(p.beatSync, t, d); }); }
   bsReset() { this.store.commit('Beat-Sync: borrar cambios grabados', (p) => { p.beatSync.changes = []; p.beatSync.nudges = []; }); }

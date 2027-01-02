@@ -89,7 +89,7 @@ export function paramsForm(schema, params, onChange, extra = {}) {
   // Listas e interruptores no tienen fase de arrastre: se aplica el valor (final=false) y se cierra el paso (final=true).
   // Con solo final=true, los paneles cerraban el paso de deshacer sin haber guardado el valor.
   const set = (key, x) => { onChange(key, x, false); onChange(key, x, true); };
-  for (const p of schema) {
+  for (const p of [...schema.filter((x) => x.only), ...schema.filter((x) => !x.only)]) { // los propios del tipo, primero
     if (extra.skip?.includes(p.key) || (p.only && !p.only.includes(extra.type))) continue; // «only»: control propio de un tipo
     const v = params[p.key] ?? p.value;
     let ctl;

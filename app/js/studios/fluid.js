@@ -205,7 +205,7 @@ const layer = (kind) => () => {
       const u = mat.uniforms, beat = Math.min(1, a.kickPulse || 0) * Math.min(1, p.react);
       u.uFold.value.fromArray(sim.out.uS);
       u.uPx.value.set((1 + sim.out.uS[0]) * 0.004 * Math.min(1, H / W), (1 + sim.out.uS[1]) * 0.004 * Math.min(1, W / H)); // relieve: a la misma distancia en cualquier tamaño
-      u.uGlow.value = p.glow * (kind === 'metal' ? 0.87 + 0.22 * beat : (kind === 'silk' ? 0.52 : 0.92) + 0.14 * beat); // el metal refleja: la luz marca el golpe más que la forma
+      u.uGlow.value = p.glow * (kind === 'metal' ? 0.88 + 0.13 * beat : (kind === 'silk' ? 0.52 : 0.92) + 0.14 * beat); // el metal refleja: la luz marca el golpe más que la forma
       u.uOpacity.value = p.opacity; u.uShift.value = p.colorShift; u.uMode.value = p.colorMode;
       mesh.visible = true;
     },

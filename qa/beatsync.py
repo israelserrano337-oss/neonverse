@@ -56,9 +56,14 @@ async def main():
             await page.set_input_files('#file-photos', sorted(['/tmp/qa/colors/' + f for f in os.listdir('/tmp/qa/colors')]))
             await page.wait_for_function('window.neon.store.project.photos.length >= 6 && window.neon.store.project.beatSync.enabled', timeout=30000)
             print('A) Carga de música y fotos')
-            st = await page.evaluate("(() => { const a = window.neon, ev = a.bsEvents(); const k = a.analysis.drumHits({ mode: 'kicks', minGap: 0.2, sensitivity: 0.5 }).map(h => h.t); return { mode: a.store.project.beatSync.baseMode, events: ev.length - 1, kicks: k.length, allOnKick: ev.slice(1).every(e => k.some(x => Math.abs(x - e.t) < 0.011)), bpm: a.analysis.bpm, clips: a.store.project.timeline.tracks.photos.length }; })()")
-            check('motor activado en AUTO KICK al cargar las fotos', st['mode'] == 'kick', st)
-            check('cada bombo detectado produce un cambio y cada cambio cae en un bombo', st['allOnKick'] and abs(st['events'] - st['kicks']) <= 2)
+            ST = "(() => { const a = window.neon, ev = a.bsEvents(); const k = a.analysis.drumHits({ mode: 'kicks', minGap: 0.2, sensitivity: 0.5 }).map(h => h.t); return { mode: a.store.project.beatSync.baseMode, events: ev.length - 1, kicks: k.length, allOnKick: ev.slice(1).every(e => k.some(x => Math.abs(x - e.t) < 0.011)), bpm: a.analysis.bpm, clips: a.store.project.timeline.tracks.photos.length }; })()"
+            st = await page.evaluate(ST)
+            check('motor activado en AUTO RITMO al cargar las fotos', st['mode'] == 'smart', st)
+            sm = await page.evaluate("(() => { const a = window.neon, e = a.bsEvents().slice(1).map(x => x.t), bar = 240 / a.analysis.bpm; const off = e.map(t => { const p = a.analysis.beatPos(t); return Math.abs(p - Math.round(p)) * 60 / a.analysis.bpm; }); return { peor: Math.max(...off), hueco: Math.max(...e.map((t, i) => t - (i ? e[i - 1] : 0))), bar }; })()")
+            check('AUTO RITMO: todos los cambios en un pulso y como mucho un compás sin cambiar', sm['peor'] < 0.075 and sm['hueco'] < sm['bar'] + 0.15, sm)
+            await page.evaluate("window.neon.bsMode('kick')")
+            st = await page.evaluate(ST)
+            check('AUTO KICK: cada bombo detectado produce un cambio y cada cambio cae en un bombo', st['allOnKick'] and abs(st['events'] - st['kicks']) <= 2, st)
             check('la carga de fotos sigue creando el pase de la pista de fotos (no se rompe lo anterior)', st['clips'] > 0)
             for m, per in [('half', 2), ('beat', 1), ('two', 0.5)]:
                 r = await page.evaluate("(m) => { const a = window.neon; a.bsMode(m); const ev = a.bsEvents().slice(1).filter(e => e.t > 4 && e.t < 20); const beats = 16 / (60 / a.analysis.bpm); return [ev.length, beats]; }", m)

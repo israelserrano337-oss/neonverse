@@ -23,7 +23,7 @@ export const TUNNEL_PARAMS = [
   { key: 'colorShift', label: 'Desplazar color', min: 0, max: 1, step: 0.01, value: 0 },
   { key: 'camera', label: 'Movimiento de cámara', min: 0, max: 1, step: 0.01, value: 0.3 },
   { key: 'react', label: 'Reacción musical', min: 0, max: 2, step: 0.01, value: 1 },
-  { key: 'message', label: 'Mensaje (solo Fin de Año)', options: NEWYEAR_TEXTS, value: 'magic', rebuild: true },
+  { key: 'message', label: 'Mensaje', options: NEWYEAR_TEXTS, value: 'magic', rebuild: true, only: ['newyear'] },
   ...STAGE_PARAMS,
 ];
 
@@ -481,6 +481,6 @@ export const TUNNELS = [
   { id: 'honeycomb', label: 'Panal neón', build: cylinderTunnel('honeycomb'), defaults: { glow: 1.15 } },
   { id: 'circuit', label: 'Circuito', build: cylinderTunnel('circuit'), defaults: { glow: 1.3, speed: 0.9 } },
   { id: 'newyear', label: 'Fin de Año 2027', build: newYearScene, defaults: { opacity: 1, glow: 1, camera: 0, speed: 1 } },
-  { id: 'stage', label: 'Escenario con focos', build: stageScene, defaults: { opacity: 1, glow: 1.2, density: 28, camera: 0.1, rotation: 0, perspective: 68, colorMode: 6 } },
+  { id: 'stage', label: 'Escenario con focos', build: stageScene, hide: ['depth', 'zoom', 'perspective', 'scale', 'camera'], defaults: { opacity: 1, glow: 1.2, density: 28, camera: 0.1, rotation: 0, perspective: 68, colorMode: 6 } },
 ];
 export const TUNNEL_BY_ID = Object.fromEntries(TUNNELS.map((x) => [x.id, x]));

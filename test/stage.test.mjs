@@ -56,7 +56,7 @@ test('reparto de la música en el aro: simétrico, continuo y con los graves don
   assert.equal(between([0, 1, 0], 0.5), 1);
 });
 
-test('los focos llegan a su postura justo en el pulso, sin saltos, y nunca se encienden todos a la vez', () => {
+test('los focos cambian de postura en cada pulso, sin saltos, y nunca se encienden todos a la vez', () => {
   const rigs = STAGE_PARAMS.find((p) => p.key === 'rig').options.map((o) => o.value).filter((v) => v !== 'auto'); assert.equal(rigs.length, 8);
   const c = (pos) => ({ pos, t: pos * 0.48, kick: Math.exp(-(pos % 1) * 2.8), kickIndex: Math.floor(pos), band: () => 0.5, aim: 0.2 }), n = 6;
   for (const r of rigs) {

@@ -15,7 +15,7 @@ import { Exporter } from './export/Exporter.js';
 import { isIOS } from './export/mobile.js';
 import { buildSlideshow } from './timeline/slideshow.js';
 import { setPhotoProvider, has3D } from './timeline/model.js';
-import { buildEvents, clipsAt, stateAt, setModeAt, addNudge, modeAt } from './beatsync/BeatSync.js';
+import { buildEvents, clipsAt, stateAt, setModeAt, addNudge, modeAt, BS_MODES } from './beatsync/BeatSync.js';
 import { generate, smartRandom } from './director/AutoDirector.js';
 import { TUNNELS } from './studios/tunnels.js';
 import { MESHES } from './studios/meshes.js';
@@ -493,9 +493,9 @@ class App {
     if (added.length) this.store.commit(`Añadir ${added.length} foto(s)`, (p) => { p.photos.push(...added); }, 'photos');
     if (added.length && !this.store.project.timeline.tracks.photos.length) {
       this.makeSlideshow({ every: this.store.project.audio ? 'hits' : 2, look: 'full', effect: 'varied', hitFx: 'varied', minGap: 0.25 }, { keepEngine: true });
-      // Primer lote de fotos: se activa el motor Beat-Sync en AUTO KICK (el pase fijo queda como alternativa)
+      // Primer lote de fotos: se activa el motor Beat-Sync en AUTO RITMO (el pase fijo queda como alternativa)
       this.store.commit('Activar Beat-Sync', (p) => { p.beatSync.enabled = true; });
-      toast(`${added.length} foto(s) añadidas · Beat-Sync activo: ${this.bsEvents().length - 1} cambios en AUTO KICK. Ajústalo en Fotos.`, false, 4500);
+      toast(`${added.length} foto(s) añadidas · Beat-Sync activo: ${this.bsEvents().length - 1} cambios en ${BS_MODES.find((m) => m.value === modeAt(this.store.project.beatSync, 0))?.label || 'automático'}. Ajústalo en Fotos.`, false, 4500);
       this.setView('timeline');
     } else toast(`${added.length} foto(s) añadidas · para usarlas: Fotos → «Crear pase al ritmo» o GENERAR VÍDEO`, false, 4500);
     if (this.section === 'photos' || this.section === 'director' || this.section === 'home') this.renderSection();

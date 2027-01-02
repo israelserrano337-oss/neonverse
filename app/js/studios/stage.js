@@ -1,5 +1,5 @@
 // Escenario con focos (fondo). Va bien con el aro de barras (ring.js), que se refleja entonces en el suelo.
-// Todo es función de t y de los golpes de la canción: los focos llegan a cada postura justo en el pulso.
+// Todo es función de t y de los golpes de la canción: los focos cambian de postura en cada pulso.
 import * as THREE from 'three';
 import { shaderMaterial, setCommon } from '../engine/materials.js';
 import { clamp } from '../core/util.js';
@@ -105,11 +105,12 @@ const FLOORS = ['rings', 'waves', 'tiles'], LIGHTS = ['gold', 'palette', 'swap',
 /** Lo elegido para una frase de 4 compases: cambia en cada frase y nunca repite la anterior. */
 export const showFor = (n, force = 1) => { const l = SHOWS[clamp(force, 0, 2)]; return { rig: l[mod(n, l.length)], floor: force === 2 ? (mod(n, 2) ? 'waves' : 'tiles') : FLOORS[mod(n + force, 2)], lights: LIGHTS[mod(n, LIGHTS.length)] }; };
 /**
- * Postura del foco i de n: [inclinación, potencia]. Los focos viajan y llegan justo al pulso; ninguna postura enciende todo a la vez.
+ * Postura del foco i de n: [inclinación, potencia]. Los focos salen disparados en cada pulso y se frenan al llegar; ninguna postura
+ * enciende todo a la vez.
  * @param {{pos:number, t:number, kick:number, kickIndex:number, band:(k:number)=>number, aim:number}} c  pos: pulsos desde el primer compás
  */
 export function headPose(rig, i, n, c) {
-  const x = n > 1 ? (i / (n - 1)) * 2 - 1 : 0, b = Math.floor(c.pos), f = c.pos - b, go = smooth(f / 0.62), step = (fn) => fn(b - 1) + (fn(b) - fn(b - 1)) * go, sway = 0.05 * Math.sin(c.t * 0.9 + i * 1.7);
+  const x = n > 1 ? (i / (n - 1)) * 2 - 1 : 0, at = c.pos + 0.08, b = Math.floor(at), f = at - b, go = 1 - (1 - Math.min(1, f / 0.6)) ** 2.6, step = (fn) => fn(b - 1) + (fn(b) - fn(b - 1)) * go, sway = 0.05 * Math.sin(c.t * 0.9 + i * 1.7);
   switch (rig) {
     case 'fan': return [x * step((k) => (mod(k, 2) ? 0.95 : 0.12)) + sway, 0.62 + 0.45 * c.kick + 0.15 * Math.cos(Math.PI * (b + i))];
     case 'cross': return [-x * step((k) => [0.2, 0.75, 1.05, 0.75][mod(k, 4)]) + sway, 0.6 + 0.45 * (mod(b + (i % 2), 2) ? 1 - 0.55 * smooth(f * 2.5) : 0.35)];
@@ -168,7 +169,7 @@ export function stageScene(p) {
       const floorY = floorAt(as), roof = HH * (1 - floorY), kick = Math.min(1, a.kickPulse || 0) * r1, ringC = (0.5 + 0.5 * ringY(as) - floorY) * HH; // centro del aro sobre el suelo
       u.uRes.value.set(W, HH); u.uFloor.value = floorY; u.uBeamW.value = 0.062 * Math.sqrt((p.thickness ?? 0.06) / 0.06); u.uLow.value = Math.min(1, (a.bassSoft ?? a.bass ?? 0) * react);
       u.uKick.value = kick; u.uHaze.value = p.haze ?? 0.55; u.uRing.value.set(ringC, (R0 / 25) * ringSize(as) * Math.min(W, HH)); u.uAge.value.set(...[0, 1, 2].map((k) => (r1 > 0.05 ? a['kickAge' + k] ?? 9 : 9)));
-      // La velocidad va en mitades y dobles, para que los focos sigan llegando al pulso
+      // La velocidad va en mitades y dobles, para que los focos sigan yendo al pulso
       const mul = sp < 0.05 ? 0 : 2 ** Math.round(Math.log2(Math.max(0.25, sp))), pos = (a.barPos ?? 0) * 4 * mul, n0 = a.phrase ?? 0, w = smooth(((a.barPos ?? 0) * 4 - n0 * 16) / 1.2);
       if (a.ring) ringAt(a.ring, a.ringTime, { fall: 0.6 }, level);
       const now = showFor(n0, a.force ?? 1), before = showFor(n0 - 1, a.forcePrev ?? 1), pick = (k) => (p[k] && p[k] !== 'auto' ? [p[k], p[k]] : [before[k], now[k]]);

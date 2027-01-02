@@ -152,7 +152,7 @@ function layerStudio(app, body, kind, opts = {}) {
     wrap.append(group('Controles', true, paramsForm(K.schema, params, (k, v, final) => {
       if (final) { app.store.settle('Ajuste de ' + K.label); return; }
       app.store.live(() => { selClip.params[k] = v; });
-    }, { type: selClip.type, skip: params.colors ? ['colorMode'] : [] })));
+    }, { type: selClip.type, skip: [...(K.byId[selClip.type]?.hide || []), ...(params.colors ? ['colorMode'] : [])] })));
     app.setView('timeline');
     return wrap;
   }
@@ -180,7 +180,7 @@ function layerStudio(app, body, kind, opts = {}) {
   if (!active) return wrap;
   const params = withDefaults(K.schema, { ...(K.byId[active.type]?.defaults || {}), ...active.params });
   wrap.append(...ownColors(app, kind, active.type, active.params, (v) => { if (v) active.params.colors = v; else delete active.params.colors; keepChosen(p.studio, kind, active); app.requestRender(); }));
-  wrap.append(group('Controles', true, paramsForm(K.schema, params, (k, v) => { active.params[k] = v; delete active.example; app.requestRender(); }, { type: active.type, skip: params.colors ? ['colorMode'] : [] })));
+  wrap.append(group('Controles', true, paramsForm(K.schema, params, (k, v) => { active.params[k] = v; delete active.example; app.requestRender(); }, { type: active.type, skip: [...(K.byId[active.type]?.hide || []), ...(params.colors ? ['colorMode'] : [])] })));
   wrap.append(btnRow(
     button('➜ Añadir a la línea de tiempo', () => {
       const t = app.player.time; const beat = 60 / (app.analysis.bpm || 120);

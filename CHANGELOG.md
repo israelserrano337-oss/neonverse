@@ -1,5 +1,14 @@
 # Cambios
 
+## 2.18.0 — 02-01-2027
+- **Fotos siempre al ritmo: modo nuevo «AUTO RITMO».** Cambia justo en el pulso, más deprisa en lo fuerte y más despacio en lo tranquilo, y nunca se queda parado: como mucho un compás. «Cuántos cambios» lo hace más tranquilo o más rápido. Es el modo de los proyectos nuevos; en los ya creados, tócalo en Fotografías → Beat-Sync.
+- **Tempo bien medido en dembow, reguetón, trap, funk y afro.** Estos ritmos confundían a la app: una canción a 125 salía como 100 y los pulsos caían a contratiempo. Ahora el tempo se comprueba con el compás entero y los pulsos van en una rejilla exacta.
+- **Detector de bombos nuevo.** En ritmos de prueba encontraba 6 de cada 10 y ahora 98 de cada 100, sin confundirlos con la caja ni con el bajo. Mejora todo lo que late con el bombo.
+- **Aro de barras rehecho.** 64 bandas en vez de 32, medidas cada una contra sí misma, con subida rápida y caída con gravedad. Las alturas se calculan una vez por canción, así que no tiemblan y el vídeo sale igual que la vista previa. Con cada bombo el aro late y lanza una onda. Tapa menos la foto.
+- **Más aspectos del aro:** tubos, bloques LED, líneas finas o puntos; graves abajo, arriba, en cuatro lados o vuelta completa; de 60 a 240 barras; color alrededor, por altura, por zonas, que gira o que cambia con cada bombo; giro, caída y fuerza del golpe.
+- **Los ecualizadores tienen sus propios colores** («Colores del ecualizador»): 17 juegos hechos y tres colores a tu gusto, aparte de la paleta del proyecto. El escenario también («Colores de las luces»).
+- **Escenario con ocho juegos de luces:** barrido, abanico, cruce, ola, persecución, golpe de bombo, ecualizador de luz y todos al aro. Los focos cambian de postura en cada pulso. En automático cambian cada cuatro compases según la fuerza de la canción. Además, focos en el techo, humo en los haces, cinco repartos de color y suelo con aros, ondas del bombo o pista LED.
+
 ## 2.17.0 — 02-01-2027
 - **Nuevo ecualizador: aro de barras.** Barras hacia fuera y hacia dentro de un aro, iguales a los dos lados, con cuadritos que saltan con cada pico y caen despacio, y chispas alrededor. Los graves quedan abajo y siguen el bombo. Se ve también por encima de las fotos.
 - **Nuevo fondo: escenario con focos** (Túneles 3D). Focos que barren, suelo que los refleja, aros de luz en el suelo y cuadros y confeti en el aire. «Densidad» cambia el número de focos y «Grosor», el ancho del haz. Con el aro delante, el suelo también refleja el aro.

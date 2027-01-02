@@ -63,31 +63,9 @@ function kickTimes(analysis, trim, duration, cfg) {
   return hits.map((h) => h.t - trim).filter((t) => t > 0.02 && t < duration - 0.02);
 }
 
-/**
- * Fuerza de cada compás (0 tranquilo · 1 medio · 2 fuerte), comparada con lo más fuerte de ESTA canción: volumen y batería.
- * Un compás suelto distinto de sus vecinos no cuenta: el ritmo de las fotos no va a tirones.
- */
-export function barLevels(analysis) {
-  if (analysis._bars) return analysis._bars;
-  const d = analysis.d || {}, db = d.downbeat ?? 0, raw = [], first = -Math.ceil(db / 4);
-  for (let b = first; ; b++) {
-    const t0 = analysis.beatTime(db + b * 4), t1 = analysis.beatTime(db + b * 4 + 4);
-    if (t0 >= analysis.duration - 0.05 || raw.length > 20000) break;
-    if (d.energy && d.frames) {
-      let e = 0, n = 0; for (let f = Math.max(0, Math.round(t0 * 100)); f < Math.min(d.frames, t1 * 100); f++) { e += d.energy[f]; n++; }
-      let hit = 0; const k = d.thump || d.kick;
-      for (let q = 0; q < 8; q++) { const c = Math.round(analysis.beatTime(db + b * 4 + q / 2) * 100); let m = 0; for (let f = Math.max(0, c - 4); f <= Math.min(d.frames - 1, c + 4); f++) if (k[f] > m) m = k[f]; hit += m / 8; }
-      raw.push([n ? e / n : 0, hit]);
-    } else { const s = analysis.sectionAt((t0 + t1) / 2); raw.push([s ? s.energy : 0.6, s ? s.energy : 0.6]); }
-  }
-  const top = (j) => { const a = raw.map((x) => x[j]).sort((x, y) => x - y); return Math.max(0.05, a[Math.floor(a.length * 0.85)] || 1); };
-  const te = top(0), th = top(1), score = raw.map((x) => 0.5 * Math.min(1.1, x[0] / te) + 0.5 * Math.min(1.1, x[1] / th));
-  const mid = score.map((_, i) => { const w = [score[Math.max(0, i - 1)], score[i], score[Math.min(score.length - 1, i + 1)]].sort((x, y) => x - y); return w[1]; });
-  return (analysis._bars = { first, score: mid, level: mid.map((v) => (v > 0.8 ? 2 : v > 0.5 ? 1 : 0)) });
-}
 /** AUTO RITMO: pulsos exactos (pegados al bombo si cae a menos de 70 ms), siempre con cambio en el primero de cada compás. */
 function smartTimes(analysis, trim, duration, cfg) {
-  const db = analysis.d?.downbeat ?? 0, grid = analysis.beatGrid(), { first, level } = barLevels(analysis), out = [];
+  const db = analysis.d?.downbeat ?? 0, grid = analysis.beatGrid(), { first, level } = analysis.barForce(), out = [];
   const beat = 60 / (analysis.bpm || 120), mul = beat < 0.33 ? 2 : 1; // por encima de 180 BPM, la mitad de cambios
   const steps = (BS_PACES.find((x) => x.value === cfg.pace) || BS_PACES[1]).steps;
   for (let i = -db; i < 200000; i++) {

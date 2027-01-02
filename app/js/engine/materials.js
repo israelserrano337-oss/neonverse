@@ -116,6 +116,19 @@ export function setCommon(mat, p, extra = {}) {
   for (const k in extra) if (u[k]) u[k].value = extra[k];
 }
 
+/** ¿Tiene la capa sus propios colores (params.colors = tres colores) en vez de los del proyecto? */
+export const hasOwn = (p) => Array.isArray(p.colors) && p.colors.length === 3;
+/**
+ * Da a una capa su propia paleta: cambia los uniformes de color compartidos por otros solo suyos, y `restore` los devuelve.
+ * El brillo general del proyecto sigue valiendo; lo que no le afecta es el cambio de colores ni el giro de la paleta.
+ */
+export function ownPalette(obj) {
+  const keys = ['uC0', 'uC1', 'uC2', 'uPalShift'], U = { uC0: { value: new THREE.Color() }, uC1: { value: new THREE.Color() }, uC2: { value: new THREE.Color() }, uPalShift: { value: 0 } };
+  const use = (from) => obj.traverse((o) => { for (const m of [].concat(o.material || [])) if (m.uniforms?.uC0) for (const k of keys) m.uniforms[k] = from[k]; });
+  use(U);
+  return { uniforms: U, set(colors) { for (let i = 0; i < 3; i++) U['uC' + i].value.set(colors[i]); }, restore: () => use(PAL_UNIFORMS) };
+}
+
 export function disposeObject(obj) {
   obj.traverse((o) => {
     if (o.geometry) o.geometry.dispose();

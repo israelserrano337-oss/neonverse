@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { neonMaterial, shaderMaterial, instanced, vertexInst, setCommon, COLOR_MODES } from '../engine/materials.js';
 import { hashInt, mod } from '../core/util.js';
-import { stageScene } from './stage.js';
+import { stageScene, STAGE_PARAMS } from './stage.js';
 import { newYearScene, NEWYEAR_TEXTS } from './newyear.js';
 
 const h = (i, salt = 0) => hashInt(i * 7919 + salt * 104729) / 4294967296;
@@ -24,6 +24,7 @@ export const TUNNEL_PARAMS = [
   { key: 'camera', label: 'Movimiento de cámara', min: 0, max: 1, step: 0.01, value: 0.3 },
   { key: 'react', label: 'Reacción musical', min: 0, max: 2, step: 0.01, value: 1 },
   { key: 'message', label: 'Mensaje (solo Fin de Año)', options: NEWYEAR_TEXTS, value: 'magic', rebuild: true },
+  ...STAGE_PARAMS,
 ];
 
 // ------------------------------------------------------------ utilidades comunes (puras)

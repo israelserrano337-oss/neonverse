@@ -1,5 +1,6 @@
 // Vista de lectura del análisis: audio.at(t) devuelve los niveles en el instante t (interpolados, puros).
 import { RATE, SPEC_BANDS, BAND_NAMES } from './analysis-core.js';
+import { demoTrack } from './ring-track.js';
 /** Segundos que tarda un pulso de golpe en subir (antes del golpe): sin escalones de brillo a 30/60 FPS. */
 export const PULSE_RISE = 0.1;
 
@@ -55,6 +56,7 @@ export class Analysis {
   drumHits({ mode = 'hits', minGap = 0.25, sensitivity = 0.5 } = {}) {
     const d = this.d, n = d.frames, R = RATE;
     if (!d.kick || n < 10) return [];
+    if (d.thump && mode === 'kicks') return this._kicks(minGap, sensitivity);
     const v = new Float32Array(n);
     const near = (arr, i) => { let m = 0; for (let k = Math.max(0, i - 2); k <= Math.min(n - 1, i + 2); k++) if (arr[k] > m) m = arr[k]; return m; };
     for (let i = 0; i < n; i++) {
@@ -93,6 +95,31 @@ export class Analysis {
       const last = out[out.length - 1];
       if (last && p.t - last.t < minGap) { if (p.s > last.s * 1.15) out[out.length - 1] = p; }
       else out.push(p);
+    }
+    return out;
+  }
+  /**
+   * Bombos: subida de graves de verdad con algo de «clic» (una nota de bajo entra suave y sin él), comparada con los más fuertes
+   * de los 3 s de alrededor. El instante es el centro de la subida.
+   */
+  _kicks(minGap, sensitivity) {
+    const d = this.d, n = d.frames, v = new Float32Array(n), peaks = [];
+    const near = (arr, i, w) => { let m = 0; for (let k = Math.max(0, i - w); k <= Math.min(n - 1, i + w); k++) if (arr[k] > m) m = arr[k]; return m; };
+    for (let i = 0; i < n; i++) if (d.thump[i] > 0.08) v[i] = d.thump[i] * Math.min(1, 0.3 + 1.6 * near(d.body, i, 3));
+    for (let i = 3; i < n - 3; i++) {
+      const x = v[i]; if (x < 0.12) continue;
+      let top = true; for (let k = 1; k <= 7 && top; k++) if ((v[i - k] ?? 0) >= x || (v[i + k] ?? 0) > x) top = false;
+      if (!top) continue;
+      let a = i, b = i; while (a > 0 && i - a < 5 && v[a - 1] > 0.93 * x) a--; while (b < n - 1 && b - i < 5 && v[b + 1] > 0.93 * x) b++;
+      peaks.push({ t: (a + b) / 2 / RATE, s: x });
+    }
+    const keep = 0.72 - 0.5 * sensitivity, out = [];
+    for (let i = 0, lo = 0; i < peaks.length; i++) {
+      const p = peaks[i]; while (peaks[lo].t < p.t - 3) lo++;
+      let ref = 0; for (let j = lo; j < peaks.length && peaks[j].t < p.t + 3; j++) if (peaks[j].s > ref) ref = peaks[j].s;
+      if (p.s < keep * ref || p.s < 0.34 - 0.2 * sensitivity) continue;
+      const last = out[out.length - 1];
+      if (last && p.t - last.t < minGap) { if (p.s > last.s * 1.15) out[out.length - 1] = p; } else out.push(p);
     }
     return out;
   }
@@ -146,6 +173,39 @@ export class Analysis {
       out.push(kicks.length && Math.abs(kicks[j] - t) < 0.07 ? kicks[j] : t);
     }
     return (this._grid = out);
+  }
+  /**
+   * Fuerza de cada compás (0 tranquilo · 1 medio · 2 fuerte), comparada con lo más fuerte de ESTA canción: volumen y batería.
+   * Un compás suelto distinto de sus vecinos no cuenta, para que nada vaya a tirones. `first` es el número del primero.
+   */
+  barForce() {
+    if (this._bars) return this._bars;
+    const d = this.d, db = d.downbeat ?? 0, first = -Math.ceil(db / 4), raw = [], k = d.thump || d.kick;
+    for (let b = first; raw.length < 20000; b++) {
+      const at = (q) => this.beatTime(db + b * 4 + q), t0 = at(0), t1 = at(4);
+      if (t0 >= this.duration - 0.05) break;
+      if (!d.energy || !d.frames) { const e = this.sectionAt((t0 + t1) / 2)?.energy ?? 0.6; raw.push([e, e]); continue; }
+      let e = 0, n = 0, hit = 0;
+      for (let f = Math.max(0, Math.round(t0 * RATE)); f < Math.min(d.frames, t1 * RATE); f++) { e += d.energy[f]; n++; }
+      for (let q = 0; q < 8; q++) { const c = Math.round(at(q / 2) * RATE); let m = 0; for (let f = Math.max(0, c - 4); f <= Math.min(d.frames - 1, c + 4); f++) if (k[f] > m) m = k[f]; hit += m / 8; }
+      raw.push([n ? e / n : 0, hit]);
+    }
+    const top = (j) => { const a = raw.map((x) => x[j]).sort((x, y) => x - y); return Math.max(0.05, a[Math.floor(a.length * 0.85)] || 1); }, te = top(0), th = top(1);
+    const s = raw.map((x) => 0.5 * Math.min(1.1, x[0] / te) + 0.5 * Math.min(1.1, x[1] / th)), N = s.length;
+    const score = s.map((v, i) => [s[Math.max(0, i - 1)], v, s[Math.min(N - 1, i + 1)]].sort((x, y) => x - y)[1]);
+    return (this._bars = { first, score, level: score.map((v) => (v > 0.8 ? 2 : v > 0.5 ? 1 : 0)) });
+  }
+  /** Fuerza de una frase de 4 compases (la de la mayoría de sus compases). */
+  phraseForce(n) {
+    const { first, score } = this.barForce(); if (!score.length) return 1;
+    let v = 0; for (let b = n * 4; b < n * 4 + 4; b++) v += score[Math.max(0, Math.min(score.length - 1, b - first))] / 4;
+    return v > 0.78 ? 2 : v > 0.5 ? 1 : 0;
+  }
+  /** Lo que necesitan el aro y las luces: la pista de barras, la frase y la fuerza de esta y de la anterior. */
+  _show(t, out) {
+    out.ring = this.d.ring || demoTrack(); out.ringTime = this.d.ring ? t : 8 + (((t % 8) + 8) % 8);
+    const n = Math.floor(out.barPos / 4); out.phrase = n; out.force = this.phraseForce(n); out.forcePrev = this.phraseForce(n - 1);
+    return out;
   }
   /** Cuánto suena en t (0..1): energía y graves del momento y energía de la sección. */
   level(t) {
@@ -209,7 +269,7 @@ export class Analysis {
     out.sectionEnergy = sec ? sec.energy : 0.5;
     out.time = t;
     this.drumsAt(t, out);
-    return out;
+    return this._show(t, out);
   }
   /** Solo el espectro (32 bandas) en t: barato, para el historial de los ecualizadores. */
   spectrumAt(t, out = new Float32Array(SPEC_BANDS)) {
@@ -265,7 +325,7 @@ export class SyntheticAnalysis extends Analysis {
     const sec = this.sectionAt(t);
     out.section = sec?.type || 'verse'; out.sectionEnergy = sec?.energy ?? 0.5; out.time = t;
     this.drumsAt(t, out);
-    return out;
+    return this._show(t, out);
   }
   waveform(columns) { return new Float32Array(columns).fill(0); }
   spectrumAt(t, out = new Float32Array(SPEC_BANDS)) { out.set(this.at(t, this._tmp || (this._tmp = {})).spectrum); return out; }

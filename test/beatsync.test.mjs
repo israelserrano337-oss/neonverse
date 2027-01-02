@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze } from '../app/js/audio/analysis-core.js';
 import { Analysis } from '../app/js/audio/analysis.js';
-import { defaultBeatSync, buildEvents, clipsAt, stateAt, setModeAt, addNudge, photoIndex, BS_COOLDOWN, barLevels, BS_PACES } from '../app/js/beatsync/BeatSync.js';
+import { defaultBeatSync, buildEvents, clipsAt, stateAt, setModeAt, addNudge, photoIndex, BS_COOLDOWN, BS_PACES } from '../app/js/beatsync/BeatSync.js';
 import { newProject } from '../app/js/core/store.js';
 import { evaluate, setPhotoProvider } from '../app/js/timeline/model.js';
 import { synthTrack, drumKit } from './helpers.mjs';
@@ -112,7 +112,7 @@ test('AUTO RITMO (2.18.0): siempre en un pulso, sin huecos, y más rápido en lo
   const n = (x0, x1) => t.filter((x) => x >= x0 && x < x1).length / (x1 - x0);
   assert.ok(n(8, 28) > 2 * n(32, 43), `fuerte ${n(8, 28).toFixed(2)}/s, pausa ${n(32, 43).toFixed(2)}/s`);
   assert.ok(at('calm').length < t.length && at('fast').length > t.length, 'tranquilo < normal < rápido');
-  assert.equal(barLevels(a).level[6], 2); assert.equal(BS_PACES.length, 3);
+  assert.equal(a.barForce().level[6], 2); assert.equal(BS_PACES.length, 3);
 });
 
 test('AUTO RITMO sigue la rejilla aunque la canción empiece con el audio recortado', () => {

@@ -1,5 +1,5 @@
 // Paneles: Inicio, Auto Director, Túneles, Mallas, Fotografías, Filtros, Transiciones.
-import { el, slider, select, toggle, button, group, hint, note, btnRow, paramsForm, toast, modal } from './controls.js';
+import { el, slider, select, toggle, color, button, group, hint, note, btnRow, paramsForm, toast, modal } from './controls.js';
 import { DIRECTOR_CONTROLS, newProject } from '../core/store.js';
 import { uid, deepClone, schemaDefaults, withDefaults, formatTime } from '../core/util.js';
 import { PROFILES, PROFILE_BY_ID } from '../director/profiles.js';
@@ -9,7 +9,7 @@ import { MESHES, MESH_PARAMS, MESH_BY_ID } from '../studios/meshes.js';
 import { PARTICLES, PARTICLE_PARAMS, PARTICLE_BY_ID } from '../studios/particles.js';
 import { EQUALIZERS, EQ_PARAMS, EQ_BY_ID } from '../studios/equalizers.js';
 import { photoInRing } from '../studios/stage.js';
-import { PALETTE_PRESETS, choosePalette } from '../studios/palettes.js';
+import { PALETTE_PRESETS, choosePalette, allPalettes } from '../studios/palettes.js';
 import { PHOTO_SETTINGS, PHOTO_CLIP_PARAMS, PHOTO_FX } from '../studios/photos.js';
 import { FILTERS } from '../studios/effects.js';
 import { TRANSITIONS, TRANSITION_PARAMS } from '../studios/transitions.js';
@@ -148,10 +148,11 @@ function layerStudio(app, body, kind, opts = {}) {
       btnRow(button('Volver a las capas del estudio', () => { app.store.select({}); app.renderSection(); })));
     wrap.append(typeGrid(K, selClip.type, (id) => app.store.commit('Cambiar tipo', () => { selClip.type = id; selClip.params = { ...(K.byId[id].defaults || {}), ...pickKeep(selClip.params) }; })), ...(opts.extra?.() || []));
     const params = withDefaults(K.schema, { ...(K.byId[selClip.type]?.defaults || {}), ...selClip.params });
+    wrap.append(...ownColors(app, kind, selClip.type, selClip.params, (v, final) => { app.store.live(() => { if (v) selClip.params.colors = v; else delete selClip.params.colors; }); if (final) app.store.settle('Colores de ' + K.label); }));
     wrap.append(group('Controles', true, paramsForm(K.schema, params, (k, v, final) => {
       if (final) { app.store.settle('Ajuste de ' + K.label); return; }
       app.store.live(() => { selClip.params[k] = v; });
-    }, { type: selClip.type })));
+    }, { type: selClip.type, skip: params.colors ? ['colorMode'] : [] })));
     app.setView('timeline');
     return wrap;
   }
@@ -178,7 +179,8 @@ function layerStudio(app, body, kind, opts = {}) {
   })), ...(opts.extra?.() || []));
   if (!active) return wrap;
   const params = withDefaults(K.schema, { ...(K.byId[active.type]?.defaults || {}), ...active.params });
-  wrap.append(group('Controles', true, paramsForm(K.schema, params, (k, v) => { active.params[k] = v; delete active.example; app.requestRender(); }, { type: active.type })));
+  wrap.append(...ownColors(app, kind, active.type, active.params, (v) => { if (v) active.params.colors = v; else delete active.params.colors; keepChosen(p.studio, kind, active); app.requestRender(); }));
+  wrap.append(group('Controles', true, paramsForm(K.schema, params, (k, v) => { active.params[k] = v; delete active.example; app.requestRender(); }, { type: active.type, skip: params.colors ? ['colorMode'] : [] })));
   wrap.append(btnRow(
     button('➜ Añadir a la línea de tiempo', () => {
       const t = app.player.time; const beat = 60 / (app.analysis.bpm || 120);
@@ -189,7 +191,22 @@ function layerStudio(app, body, kind, opts = {}) {
   ));
   return wrap;
 }
-const pickKeep = (params) => { const o = {}; for (const k of ['colorMode', 'colorShift', 'react', 'opacity', 'camera']) if (params?.[k] !== undefined) o[k] = params[k]; return o; };
+/** Colores propios de una capa (ecualizadores y escenario), aparte de la paleta del proyecto. `set(colores o null, final)`. */
+function ownColors(app, kind, type, params, set) {
+  if (kind !== 'equalizers' && type !== 'stage') return [];
+  const stage = type === 'stage', now = params.colors, same = (c) => now && c.every((x, i) => x.toLowerCase() === now[i].toLowerCase()), grid = el('div', { class: 'cards' });
+  const pick = (v) => { set(v, true); app.renderSection(); };
+  const card = (on, colors, name, fn) => el('button', { class: 'card' + (on ? ' active' : ''), onclick: fn }, el('div', { class: 'swatch' }, ...colors.map((c) => el('i', { style: { background: c } }))), name);
+  grid.append(card(!now, app.store.project.palette.colors, 'Los del proyecto', () => pick(null)), ...OWN_SETS.concat(allPalettes(app.store.project)).map((x) => card(same(x.colors), x.colors, x.name, () => pick([...x.colors]))));
+  const own = now ? [0, 1, 2].map((i) => color({ label: stage ? `Color ${i + 1}` : `Color ${i + 1} (${['agudos o base', 'medios', 'graves o punta'][i]})`, value: now[i], onInput: (v) => { const c = [...params.colors]; c[i] = v; set(c, false); }, onChange: (v) => { const c = [...params.colors]; c[i] = v; set(c, true); } })) : [];
+  return [group(stage ? 'Colores de las luces' : 'Colores del ecualizador', true, hint(now ? 'Esta capa usa sus propios colores: cambiar la paleta del proyecto no los toca.' : 'Ahora sigue la paleta del proyecto. Elige otros y serán solo suyos.'), grid, ...own)];
+}
+/** Juegos pensados para barras: de la base a la punta. */
+const OWN_SETS = [
+  { name: 'Vúmetro', colors: ['#19ff5a', '#ffd400', '#ff1e3c'] }, { name: 'Fuego', colors: ['#ffe27a', '#ff7a00', '#ff1500'] }, { name: 'Océano', colors: ['#d8fbff', '#18c8ff', '#1440ff'] },
+  { name: 'Oro', colors: ['#fff3c4', '#ffc233', '#ff8a00'] }, { name: 'Blanco puro', colors: ['#ffffff', '#dfe8ff', '#9fb4ff'] }, { name: 'Caramelo', colors: ['#7dfcff', '#ff8ae2', '#ffe45c'] },
+];
+const pickKeep = (params) => { const o = {}; for (const k of ['colorMode', 'colorShift', 'react', 'opacity', 'camera', 'colors']) if (params?.[k] !== undefined) o[k] = params[k]; return o; };
 function typeGrid(K, current, onPick) {
   const g = el('div', { class: 'cards' });
   for (const t of K.list) g.append(el('button', { class: 'card' + (t.id === current ? ' active' : ''), onclick: () => onPick(t.id) }, t.label, t.desc ? el('small', {}, t.desc) : null));

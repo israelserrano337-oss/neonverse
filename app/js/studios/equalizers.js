@@ -4,7 +4,7 @@
 //  - los giros salen de t y de las integrales de energía (no de sumas por fotograma),
 //  - las ondas de choque nacen en la rejilla de golpes con una envolvente suave.
 import * as THREE from 'three';
-import { buildHalo } from './stage.js';
+import { buildHalo, RING_PARAMS } from './ring.js';
 import { neonMaterial, instanced, setCommon, COLOR_MODES, PAL_UNIFORMS } from '../engine/materials.js';
 
 export const EQ_PARAMS = [
@@ -20,6 +20,7 @@ export const EQ_PARAMS = [
   { key: 'colorMode', label: 'Color', options: COLOR_MODES, value: 0 }, // 0 = paleta del proyecto; 6 = «Hielo y oro»
   { key: 'colorShift', label: 'Desplazar color', min: 0, max: 1, step: 0.01, value: 0 },
   { key: 'react', label: 'Reacción musical', min: 0, max: 2, step: 0.01, value: 1 },
+  ...RING_PARAMS,
 ];
 
 const NBAND = 24, PER = 48;
@@ -51,8 +52,9 @@ function glow(color, size) {
 
 /** Colores de acento (núcleo, electrones, anillos): originales (oro/hielo) o de la paleta del proyecto. */
 function accents(p) {
+  const U = p.own || PAL_UNIFORMS; // colores propios del ecualizador, si los tiene
   if (p.colorMode === 6) return { warm: ORIG.gold, core: ORIG.white, ring: ORIG.c1, ice: ORIG.c2 };
-  return { warm: PAL_UNIFORMS.uC2.value, core: PAL_UNIFORMS.uC2.value, ring: PAL_UNIFORMS.uC0.value, ice: PAL_UNIFORMS.uC1.value };
+  return { warm: U.uC2.value, core: U.uC2.value, ring: U.uC0.value, ice: U.uC1.value };
 }
 
 /** Historial del espectro (24 bandas) a partir del análisis: hist(k) = espectro en t − k·paso. */

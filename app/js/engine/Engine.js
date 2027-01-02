@@ -1,7 +1,7 @@
 // Motor de render: compone capas 3D por escena, transición A/B, resplandor y posproceso (filtros + efectos).
 // Todo es función de t: la exportación vuelve a dibujar exactamente lo mismo que la vista previa.
 import * as THREE from 'three';
-import { PAL_UNIFORMS, disposeObject } from './materials.js';
+import { PAL_UNIFORMS, disposeObject, hasOwn, ownPalette } from './materials.js';
 import { PAL_GLSL, NOISE_GLSL, FILTERS_GLSL, FILTER_IDS } from './glsl.js';
 import { TUNNEL_BY_ID, TUNNEL_PARAMS } from '../studios/tunnels.js';
 import { MESH_BY_ID, MESH_PARAMS } from '../studios/meshes.js';
@@ -144,6 +144,11 @@ class Slot {
         const local = t - clip.start;
         const a = audioFor(track === 'photos' ? 'photos' : track);
         const lenv = Object.assign(env, { local, dur: clip.dur, order: idx });
+        if (track !== 'photos') { // colores propios de la capa (Ecualizadores y Escenario)
+          const own = hasOwn(p);
+          if (own && !e.pal) e.pal = ownPalette(obj); else if (!own && e.pal) { e.pal.restore(); e.pal = null; }
+          if (own) { e.pal.set(p.colors); p.own = e.pal.uniforms; p.colorMode = 0; }
+        }
         e.layer.update(t, a, p, lenv);
         // «over»: también por encima de las fotos puestas delante (18), como el aro, que las enmarca
         if (track !== 'photos') { const ro = CATALOG[track].byId[clip.type].over ? 19 + idx * 0.01 : order[track] * 10 + idx; obj.traverse((o) => { o.renderOrder = ro; }); }

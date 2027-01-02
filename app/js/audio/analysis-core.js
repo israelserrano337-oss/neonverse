@@ -1,6 +1,8 @@
 // Análisis musical fuera de línea. Código puro (sin DOM): se ejecuta en un Web Worker y en las pruebas de Node.
 // Resultado: curvas por fotograma de análisis (100 por segundo), BPM, rejilla de golpes, compases y secciones.
 
+import { ringTrack, RING_BANDS } from './ring-track.js';
+
 export const RATE = 100;           // fotogramas de análisis por segundo
 export const SPEC_BANDS = 32;      // bandas del espectro guardado
 export const BAND_NAMES = ['bass', 'lowMid', 'mid', 'highMid', 'treble'];
@@ -82,6 +84,10 @@ export function analyze(mono, sampleRate, progress = () => {}) {
   const specEdges = [];
   for (let i = 0; i <= SPEC_BANDS; i++) specEdges.push(Math.max(1, Math.min(nb - 1, Math.round((40 * Math.pow(11000 / 40, i / SPEC_BANDS)) / binHz))));
 
+  // Espectro fino del aro: 64 bandas en decibelios, de 38 Hz a 10 kHz, entre medias de dos casillas en los graves
+  const ringSpec = new Uint8Array(N * RING_BANDS), ringHz = (i) => (38 * Math.pow(10000 / 38, i / RING_BANDS)) / binHz, pw = new Float32Array(nb);
+  const ringBins = Array.from({ length: RING_BANDS }, (_, i) => [ringHz(i), ringHz(i + 1)]);
+
   const raw = BAND_NAMES.map(() => new Float32Array(N));
   const rms = new Float32Array(N), peaks = new Float32Array(N);
   const flux = new Float32Array(N), kickFlux = new Float32Array(N), hatFlux = new Float32Array(N), bodyFlux = new Float32Array(N), lowDom = new Float32Array(N);
@@ -108,6 +114,7 @@ export function analyze(mono, sampleRate, progress = () => {}) {
     let fl = 0, kf = 0, hf = 0, bf = 0, eL = 0, eM = 0, eH = 0;
     for (let k = 1; k < nb; k++) {
       const p2 = re[k] * re[k] + im[k] * im[k], mag = Math.log1p(100 * Math.sqrt(p2));
+      pw[k] = p2;
       if (k <= thumpHi) eL += p2; else if (k >= hatLo) eH += p2; else if (k >= midLo && k <= midHi) eM += p2;
       const d = mag - prev[k];
       if (d > 0) { fl += d; if (k <= kickHi) kf += d; else if (k >= hatLo) hf += d; else if (k <= bodyHi) bf += d; }
@@ -129,6 +136,14 @@ export function analyze(mono, sampleRate, progress = () => {}) {
       let s = 0;
       for (let k = a; k <= z; k++) s += re[k];
       specRaw[f * SPEC_BANDS + b] = s / (z - a + 1);
+    }
+    for (let b = 0; b < RING_BANDS; b++) {
+      const [a, z] = ringBins[b], i0 = Math.ceil(a), i1 = Math.floor(z);
+      let p = 0;
+      if (i1 - i0 < 1) { const c = Math.max(1, (a + z) / 2), i = Math.min(nb - 2, Math.floor(c)), q = c - i; p = pw[i] * (1 - q) + pw[i + 1] * q; } // banda más estrecha que una casilla
+      else { for (let k = i0; k <= i1; k++) p += pw[k]; p /= i1 - i0 + 1; }
+      const db = 4.343 * Math.log(p + 1e-9) + 3 * Math.log2(1 + b / 8); // 10·log10, y algo más a los agudos
+      ringSpec[f * RING_BANDS + b] = Math.max(0, Math.min(255, Math.round((db + 42) * (255 / 90))));
     }
     if ((f & 2047) === 0) progress(0.1 + 0.6 * (f / N));
   }
@@ -204,7 +219,7 @@ export function analyze(mono, sampleRate, progress = () => {}) {
   progress(1);
   return {
     rate: RATE, duration, frames: N, bpm: Math.round(bpm * 10) / 10, tempoConfidence: tempo.confidence,
-    bands, energy, onset, kick, hat, body, lowDom, spectrum, rms, peaks, thump, clap,
+    bands, energy, onset, kick, hat, body, lowDom, spectrum, rms, peaks, thump, clap, ring: ringTrack(ringSpec, { thump, clap }),
     beats: Float64Array.from(beats), beatStrength, downbeat, cumEnergy, cumBass, sections,
   };
 }
@@ -436,7 +451,7 @@ export function detectSections({ N, energy, bands, beats, downbeat, duration }) 
 
 /** Lista de transferibles para enviar el resultado desde el Worker sin copiar. */
 export function transferables(r) {
-  const t = [r.energy.buffer, r.onset.buffer, r.kick.buffer, r.hat.buffer, r.body.buffer, r.lowDom.buffer, r.spectrum.buffer, r.rms.buffer, r.peaks.buffer, r.beats.buffer, r.beatStrength.buffer, r.cumEnergy.buffer, r.cumBass.buffer];
+  const t = [r.energy.buffer, r.onset.buffer, r.kick.buffer, r.hat.buffer, r.body.buffer, r.lowDom.buffer, r.spectrum.buffer, r.rms.buffer, r.peaks.buffer, r.beats.buffer, r.beatStrength.buffer, r.cumEnergy.buffer, r.cumBass.buffer, r.thump.buffer, r.clap.buffer, r.ring.buffer];
   for (const k of BAND_NAMES) t.push(r.bands[k].buffer);
   return t;
 }

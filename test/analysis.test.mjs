@@ -102,3 +102,11 @@ test('Rejilla exacta con tempo constante, y pulsos medidos uno a uno si el tempo
   const e = [...b.beats].filter((t) => t > 3 && t < 37).map((t) => Math.min(...near.map((x) => Math.abs(x - t)))).sort((x, y) => x - y);
   assert.ok(e[Math.floor(e.length * 0.8)] < 0.06, `con tempo variable: ${e[Math.floor(e.length * 0.8)]}`);
 });
+
+test('Bombos (2.18.0): los encuentra casi todos y no los confunde con la caja ni con el bajo', () => {
+  for (const [bpm, k, s] of [[128, 'k...k...k...k...', '....s.......s...'], [95, 'k...k...k...k...', '...s..s....s..s.'], [140, 'k.....k...k.....', '........s.......'], [112, 'k.....k.k.......', '....s.......s...']]) {
+    const { mono, sr, at } = pattern(bpm, k, s, 'h.h.h.h.h.h.h.h.'), real = at.filter((t, i) => k[i % 16] === 'k' && t < 29.7), h = new Analysis(analyze(mono, sr)).drumHits({ mode: 'kicks', minGap: 0.15 }).map((x) => x.t);
+    const close = (t, l) => l.some((x) => Math.abs(x - t) < 0.06), found = real.filter((t) => close(t, h)).length / real.length, right = h.filter((t) => close(t, real)).length / h.length;
+    assert.ok(found > 0.95 && right > 0.95, `${k} ${s}: encuentra ${found.toFixed(2)}, acierta ${right.toFixed(2)}`);
+  }
+});

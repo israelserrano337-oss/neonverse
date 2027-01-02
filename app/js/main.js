@@ -588,7 +588,9 @@ class App {
     }
     this.store._changed('load');
     for (const ph of p.photos) this.ensurePhoto(ph).catch(() => {});
-    if (!silent) toast(`Proyecto abierto: ${p.name}`);
+    const toSmart = project.beatSync?.enabled && project.beatSync.gen === undefined && project.beatSync.baseMode === 'kick' && p.beatSync.baseMode === 'smart';
+    if (toSmart) toast('Las fotos de este proyecto pasan a AUTO RITMO: cambian siempre en el pulso. Si prefieres AUTO KICK, elígelo en Fotos.', false, 7000);
+    else if (!silent) toast(`Proyecto abierto: ${p.name}`);
   }
   async saveToLibrary() {
     const p = this.store.project;
@@ -642,8 +644,8 @@ class App {
   bsClips(project, t) { return this.bsActive(project) ? clipsAt(project.beatSync, this.bsEvents(project), project.photos, t, this.store.duration) : null; }
   bsState(t = this.player.time) { const p = this.store.project; return this.bsActive() ? stateAt(p.beatSync, this.bsEvents(), p.photos, t) : null; }
   bsSet(patch, label = 'Beat-Sync') { this.store.commit(label, (p) => { Object.assign(p.beatSync, patch); }); }
-  /** Cambia el modo desde el cursor (en reproducción queda grabado en ese instante; la música no se detiene). */
-  bsMode(mode) { const t = this.player.playing || this.player.time > 0.05 ? this.player.time : 0; this.store.commit('Beat-Sync: modo', (p) => { p.beatSync.enabled = true; setModeAt(p.beatSync, t, mode); }); }
+  /** Mientras suena, el modo queda grabado desde ese instante; con la música parada vale para toda la canción. */
+  bsMode(mode) { const t = this.player.playing ? this.player.time : 0; this.store.commit('Beat-Sync: modo', (p) => { p.beatSync.enabled = true; setModeAt(p.beatSync, t, mode); }); }
   bsAuto(on) { const cur = modeAt(this.store.project.beatSync, this.player.time); if (on === (cur !== 'off')) return; this.bsMode(on ? this.store.project.beatSync.resume || 'smart' : 'off'); }
   /** NEXT (+1) / PREVIOUS (−1) en el instante actual. */
   bsNudge(d) { if (!this.store.project.photos.length) return; const t = this.player.time; this.store.commit(d > 0 ? 'Beat-Sync: NEXT' : 'Beat-Sync: PREVIOUS', (p) => { p.beatSync.enabled = true; addNudge(p.beatSync, t, d); }); }

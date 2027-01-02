@@ -361,7 +361,7 @@ function beatSyncPanel(app) {
   const master = toggle({ label: 'Usar Beat-Sync (sustituye al pase fijo de la pista de fotos)', value: bs.enabled, onChange: (v) => { app.bsSet({ enabled: v }, v ? 'Activar Beat-Sync' : 'Desactivar Beat-Sync'); app.renderSection(); } });
   const box = group('BEAT-SYNC PHOTO ENGINE PRO', true,
     master,
-    el('p', { class: 'hint' }, 'Velocidad de cambio (se puede cambiar mientras suena; cada cambio queda grabado en su instante):'),
+    el('p', { class: 'hint' }, 'Velocidad de cambio. Con la música parada vale para toda la canción; mientras suena, queda grabada desde ese instante:'),
     modes, autoT,
     select({ label: 'AUTO RITMO: cuántos cambios', options: BS_PACES.map((x) => ({ value: x.value, label: x.label })), value: bs.pace || 'normal', onChange: (v) => app.bsSet({ pace: v }, 'Beat-Sync: cuántos cambios') }),
     btnRow(button('⏮ PREVIOUS', () => app.bsNudge(-1), 'ghost-btn', { title: 'Foto anterior (tecla B)' }), button('NEXT ⏭', () => app.bsNudge(1), 'neon-btn small', { title: 'Foto siguiente (tecla N)' })),

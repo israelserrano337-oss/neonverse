@@ -49,7 +49,7 @@ export function ringTrack(spec, drums = {}) {
     let sum = 0, rise = 0;
     for (let b = 0; b < B; b++) { const v = 0.22 * y[Math.max(0, b - 1)] + 0.56 * y[b] + 0.22 * y[Math.min(B - 1, b + 1)]; z[b] = Math.min(1.15, Math.pow(v, 1.4)); if (z[b] > prev[b]) rise += z[b] - prev[b]; }
     // Subida: ~25 ms, y nunca más de un tope de superficie nueva por fotograma (un aro que se enciende entero es un destello)
-    const go = 0.5 * Math.min(1, (0.085 * B) / (0.5 * rise + 1e-6));
+    const go = 0.5 * Math.min(1, (0.068 * B) / (0.5 * rise + 1e-6));
     for (let b = 0; b < B; b++) { const d = z[b] - prev[b]; prev[b] += d * (d > 0 ? go : 0.5); sum += prev[b]; out[f * B + b] = Math.round(255 * Math.min(1, prev[b] / 1.15)); }
   }
   return out;

@@ -1,5 +1,12 @@
 # Cambios
 
+## 2.18.1 — 02-01-2027
+- **Exporta y se ve más rápido.** La 2.18.0 bajó de 55 a 37 FPS al exportar en un iPhone. Con fotos, aro y escenario, cada fotograma cuesta ahora casi la mitad que en la 2.18.0 y menos que en la 2.17.0, con la misma imagen. Los haces y el humo se pintan en una pasada pequeña, las ondas del aro solo donde brillan y el color de las barras una vez por barra.
+- **Las fotos cuestan mucho menos en cualquier proyecto.** Se dibujaban con 18 000 triángulos que solo usa el efecto «Profundidad», y cada punto recorría los 13 filtros aunque no hubiera ninguno puesto.
+- **AUTO RITMO también en los proyectos de antes.** Los que seguían en AUTO KICK pasan solos, una vez, a AUTO RITMO, con un aviso. Si luego eliges AUTO KICK, se respeta.
+- **Con la música parada, el modo de Beat-Sync vale para toda la canción.** Antes solo cambiaba desde el punto donde estaba el cursor y el principio seguía igual. Mientras suena, sigue quedando grabado desde ese instante.
+- **Aro más suave cuando vuelven los graves:** ya no se enciende entero casi de golpe tras una pausa.
+
 ## 2.18.0 — 02-01-2027
 - **Fotos siempre al ritmo: modo nuevo «AUTO RITMO».** Cambia justo en el pulso, más deprisa en lo fuerte y más despacio en lo tranquilo, y nunca se queda parado: como mucho un compás. «Cuántos cambios» lo hace más tranquilo o más rápido. Es el modo de los proyectos nuevos; en los ya creados, tócalo en Fotografías → Beat-Sync.
 - **Tempo bien medido en dembow, reguetón, trap, funk y afro.** Estos ritmos confundían a la app: una canción a 125 salía como 100 y los pulsos caían a contratiempo. Ahora el tempo se comprueba con el compás entero y los pulsos van en una rejilla exacta.

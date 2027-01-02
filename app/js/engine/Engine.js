@@ -51,7 +51,7 @@ ${NOISE_GLSL}
 ${FILTERS_GLSL}
 uniform sampler2D tScene; uniform sampler2D tBloom1; uniform sampler2D tBloom2;
 uniform float uBloom, uTime, uAspect, uExposure, uGrain, uVig, uFrame;
-uniform float uF[13];
+uniform float uF[13], uAnyF;
 uniform float uGlitch, uRGB, uChrom, uWaves, uMirror, uScan, uNoise, uPixel, uFlash, uZoom;
 uniform vec2 uShake; uniform vec2 uRes;
 varying vec2 vUv;
@@ -78,7 +78,7 @@ void main(){
     c = vec3(sceneAt(uv + dir).r, sceneAt(uv).g, sceneAt(uv - dir).b);
   } else c = sceneAt(uv);
   c = aces(c * uExposure * 1.1);
-  c = applyFilters(c, vUv, uF, uTime);
+  if (uAnyF > 0.5) c = applyFilters(c, vUv, uF, uTime); // recorrer los 13 filtros cuesta aunque estén a cero
   c += mix(vec3(1.0), uC0, 0.35) * uFlash;
   if (uScan > 0.0) c *= 1.0 - uScan * 0.22 * (0.5 + 0.5 * sin(vUv.y * uRes.y * 1.5));
   float vig = smoothstep(0.85, 0.2, length((vUv - 0.5) * vec2(uAspect, 1.0) * 1.15));
@@ -229,7 +229,7 @@ export class Engine {
     this.postPass = fsPass(POST_FRAG, {
       ...PAL_UNIFORMS, tScene: { value: null }, tBloom1: { value: null }, tBloom2: { value: null },
       uBloom: { value: 1 }, uTime: { value: 0 }, uAspect: { value: 1 }, uExposure: { value: 1 }, uGrain: { value: 0.04 }, uVig: { value: 0.35 }, uFrame: { value: 0 },
-      uF: { value: new Array(13).fill(0) }, uGlitch: { value: 0 }, uRGB: { value: 0 }, uChrom: { value: 0 }, uWaves: { value: 0 }, uMirror: { value: 0 },
+      uF: { value: new Array(13).fill(0) }, uAnyF: { value: 0 }, uGlitch: { value: 0 }, uRGB: { value: 0 }, uChrom: { value: 0 }, uWaves: { value: 0 }, uMirror: { value: 0 },
       uScan: { value: 0 }, uNoise: { value: 0 }, uPixel: { value: 0 }, uFlash: { value: 0 }, uZoom: { value: 1 }, uShake: { value: new THREE.Vector2() }, uRes: { value: new THREE.Vector2(1, 1) },
     });
     this.lost = false;
@@ -337,6 +337,7 @@ export class Engine {
     pu.uFrame.value = Math.floor(t * 30);
     const fArr = pu.uF.value;
     FILTER_IDS.forEach((id, i) => { fArr[i] = clamp((project.filters?.[id] || 0) + (fx.filters[id] || 0)); });
+    pu.uAnyF.value = fArr.some((v) => v > 0) ? 1 : 0;
     pu.uGlitch.value = fx.glitch; pu.uRGB.value = fx.rgbsplit; pu.uChrom.value = fx.chromatic; pu.uWaves.value = fx.waves; pu.uMirror.value = fx.mirror;
     pu.uScan.value = fx.scanlines; pu.uNoise.value = fx.noise; pu.uPixel.value = fx.pixelate; pu.uFlash.value = fx.flash; pu.uZoom.value = 1 + fx.zoompulse * 0.06;
     pu.uShake.value.set(fx.shake * 0.01 * Math.sin(t * 37.1), fx.shake * 0.01 * Math.cos(t * 41.3));

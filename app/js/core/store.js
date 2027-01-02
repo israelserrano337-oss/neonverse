@@ -1,6 +1,6 @@
 // Estado del proyecto + historial de deshacer/rehacer + eventos.
 import { deepClone } from './util.js';
-import { defaultBeatSync } from '../beatsync/BeatSync.js';
+import { upgradeBeatSync } from '../beatsync/BeatSync.js';
 
 export const TRACKS = ['photos', 'tunnels', 'meshes', 'equalizers', 'particles', 'transitions', 'lighting', 'effects'];
 export const TRACK_LABELS = {
@@ -68,7 +68,7 @@ export function normalizeProject(p) {
   for (const [k] of SYNC_MODULES) out.sync.modules[k] = Object.assign({ enabled: true, bass: 1, mid: 1, treble: 1, beat: 1 }, out.sync.modules?.[k] || {});
   out.director = Object.assign(newProject().director, out.director || {});
   out.studio = Object.assign({ tunnels: [], meshes: [], particles: [], equalizers: [] }, out.studio || {});
-  out.beatSync = Object.assign(defaultBeatSync(), out.beatSync || {});
+  out.beatSync = upgradeBeatSync(p?.beatSync ? out.beatSync : null);
   return out;
 }
 

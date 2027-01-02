@@ -99,7 +99,7 @@ uniform float uOpacity, uFx, uFxAmt, uProg, uLocal, uTime, uBass, uBeat, uTreble
 varying vec2 vUv; varying float vDepth;
 bool fx(float k){ return abs(uFx - k) < 0.5; }
 vec2 cropUV(vec2 uv){
-  vec2 c = uv - 0.5; c = mat2(cos(uURot), -sin(uURot), sin(uURot), cos(uURot)) * c; c /= uZoom; c += 0.5 + uUVOff;
+  vec2 c = uv - 0.5; if (uURot != 0.0) c = mat2(cos(uURot), -sin(uURot), sin(uURot), cos(uURot)) * c; c /= uZoom; c += 0.5 + uUVOff;
   return uCrop.xy + c * uCrop.zw;
 }
 vec3 tex(vec2 uv){ vec2 q = cropUV(uv); q = 1.0 - abs(1.0 - abs(q)); return texture2D(uTex, q).rgb; } // fuera de la foto, su reflejo: un glitch no deja huecos negros
@@ -146,11 +146,13 @@ void main(){
     c += (pal(0.1 + t * 0.03) * beam * 0.5 + pal(0.6) * leak * 0.3) * A * (0.75 + 0.35 * uBass);
   }
   // filtros por foto (hasta dos combinados)
+  if (uFAAmt + uFBAmt > 0.0) { // sin filtros elegidos, ni se miran: era lo más caro de la foto
   float f[13]; for (int i = 0; i < 13; i++) f[i] = 0.0;
   for (int i = 0; i < 13; i++) { if (abs(float(i) - uFA) < 0.5) f[i] += uFAAmt; if (abs(float(i) - uFB) < 0.5) f[i] += uFBAmt; }
   c = applyFilters(c, uv, f, t);
   if (f[6] > 0.0) { c.r = mix(c.r, tex(uv + vec2(0.008, 0.0) * f[6]).r * uGain, 0.6); }
   if (f[11] > 0.0) { c = mix(c, vec3(tex(uv + vec2(0.012, 0.0) * f[11]).r, c.g, tex(uv - vec2(0.012, 0.0) * f[11]).b) * uGain, f[11]); }
+  }
   c += vec3(uHitFlash); // destello de impacto (pequeño y breve: seguro)
   float a = uOpacity * maskA(vUv);
   if (abs(uMask - 6.0) < 0.5) { vec2 q = abs(vUv - 0.5) * 2.0; float edge = smoothstep(0.9, 0.97, max(q.x, q.y)) * smoothstep(1.0, 0.985, max(q.x, q.y)); c = mix(c, pal(vUv.x + vUv.y + t * 0.1) * 2.2, edge); }
@@ -216,7 +218,8 @@ export function coverSize(tx, ty, { x, y, z }, rx, ry) {
 /** Construye la capa de una foto. env.photoTexture(id) → { texture, aspect, luma } o null si aún carga. */
 export function buildPhotoLayer(p, env) {
   const group = new THREE.Group();
-  const geo = new THREE.PlaneGeometry(1, 1, 96, 96);
+  // Dos triángulos bastan; solo «Profundidad» necesita la malla fina (18 000 triángulos), y solo entonces se crea
+  const flat = new THREE.PlaneGeometry(1, 1); let relief = null;
   const mat = shaderMaterial({
     vertex: PHOTO_VERT, fragment: PHOTO_FRAG, blending: THREE.NormalBlending, side: THREE.DoubleSide,
     uniforms: {
@@ -226,7 +229,7 @@ export function buildPhotoLayer(p, env) {
       uDissolve: { value: 0 }, uTexel: { value: 1 / 1024 }, uHitGlitch: { value: 0 }, uHitRGB: { value: 0 }, uHitFlash: { value: 0 },
     },
   });
-  const plane = new THREE.Mesh(geo, mat);
+  const plane = new THREE.Mesh(flat, mat);
   plane.frustumCulled = false;
   group.add(plane);
   let points = null, ptsMat = null;
@@ -330,6 +333,7 @@ export function buildPhotoLayer(p, env) {
       u.uZoom.value = zoom;
       u.uURot.value = 0;
       u.uUVOff.value.set(offX, offY);
+      plane.geometry = fxId === 'depth' ? (relief ||= new THREE.PlaneGeometry(1, 1, 96, 96)) : flat;
       u.uFx.value = fx; u.uFxAmt.value = A; u.uDepthAmt.value = fxId === 'depth' ? A * Math.min(w, hgt) * 0.35 : 0;
       u.uProg.value = prog; u.uLocal.value = local; u.uTime.value = t;
       u.uBass.value = (a.bassSoft ?? a.bass ?? 0) * (p.react ?? 1); u.uBeat.value = (a.beat || 0) * (p.react ?? 1); u.uTreble.value = (a.treble || 0) * (p.react ?? 1);
@@ -371,5 +375,6 @@ export function buildPhotoLayer(p, env) {
       group.renderOrder = (layer === 'back' ? -10 : 18) + (env.order || 0) * 0.01;
       plane.renderOrder = group.renderOrder; if (points) points.renderOrder = group.renderOrder + 1;
     },
+    dispose() { flat.dispose(); relief?.dispose(); },
   };
 }

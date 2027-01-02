@@ -2,6 +2,7 @@
 // aquí solo se leen y se colocan. Todo es función de t, así que exportar repite exactamente lo que se ve.
 import * as THREE from 'three';
 import { shaderMaterial, setCommon } from '../engine/materials.js';
+import { PAL_GLSL } from '../engine/glsl.js';
 import { clamp } from '../core/util.js';
 import { RING_BANDS, ringAt } from '../audio/ring-track.js';
 import { R0, TONE, quads, ringSize, ringY, mirrorAt } from './stage.js';
@@ -28,13 +29,18 @@ const PAINT = /* glsl */ `uniform vec2 uPaint; vec3 paint(float u, float h, floa
 const BAR_VERT = /* glsl */ `
 attribute vec4 aBar; // ángulo, radio interior, radio exterior, color
 uniform float uW, uSquare;
-varying vec2 vP; varying vec2 vR; varying float vC; varying float vY;
+varying vec2 vP; varying vec2 vR; varying vec3 vCol; varying float vY;
 ${MIRROR}
+${PAL_GLSL}
+${TONE}
+${PAINT}
+uniform float uShift, uMode, uR, uTop;
 void main(){
   vec2 d = vec2(sin(aBar.x), cos(aBar.x)), n = vec2(d.y, -d.x);
   vec2 r = uSquare > 0.0 ? vec2(aBar.z - uSquare, aBar.z + uSquare) : aBar.yz;
   float pad = uW * 0.5, a = mix(r.x - pad, r.y + pad, position.y + 0.5), x = position.x * (uSquare > 0.0 ? 2.0 * uSquare + uW : uW * 1.7);
-  vP = vec2(x, a); vR = r; vC = aBar.w;
+  vP = vec2(x, a); vR = r;
+  vCol = paint(aBar.w + uShift, uSquare > 0.0 ? abs(0.5 * (r.x + r.y) - uR) / uTop : 0.0, uMode); // un color por barra: no hace falta repetirlo en cada píxel
   gl_Position = place(d * a + n * x);
   if (uMirror > 0.0 && min(d.y * r.x, d.y * r.y) > uFloorY + 15.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // su reflejo cae donde ya no se ve: fuera
 }`;
@@ -42,13 +48,12 @@ const BAR_FRAG = /* glsl */ `
 ${TONE}
 ${PAINT}
 uniform float uGlow, uOpacity, uShift, uMode, uW, uSquare, uMirror, uFloorY, uStyle, uR, uTop, uLow;
-varying vec2 vP; varying vec2 vR; varying float vC; varying float vY;
+varying vec2 vP; varying vec2 vR; varying vec3 vCol; varying float vY;
 void main(){
   ${FADE}
   float px = length(vec2(dFdx(vP.x), dFdy(vP.x))), h = (vP.y - uR) / (vP.y > uR ? uTop : uR * 0.8);
-  vec3 col = paint(vC + uShift, abs(h), uMode), c; float a;
+  vec3 col = uPaint.x > 0.5 && uSquare <= 0.0 ? paint(0.0, abs(h), uMode) : vCol, c; float a; // «por altura» sí cambia a lo largo de la barra
   if (uSquare > 0.0) { // cuadrito
-    col = paint(vC + uShift, abs(0.5 * (vR.x + vR.y) - uR) / uTop, uMode);
     vec2 e = abs(vP - vec2(0.0, 0.5 * (vR.x + vR.y))) - uSquare;
     a = smoothstep(px * 0.6, -px * 0.6, max(e.x, e.y)); c = mix(col, vec3(1.0), 0.5);
   } else if (uStyle > 0.5) { // bloques LED o puntos: solo se encienden los que alcanza la barra
@@ -84,18 +89,32 @@ void main(){
   a *= seen * uOpacity; if (a < 0.004) discard;
   gl_FragColor = vec4(c * uGlow * uPalIntensity, a);
 }`;
-// Ondas que salen del aro con cada bombo
-const WAVE_VERT = /* glsl */ `uniform float uR; varying vec2 vP; void main(){ vP = position.xy * uR * 5.2; gl_Position = projectionMatrix * modelViewMatrix * vec4(vP, 0.0, 1.0); }`;
-const WAVE_FRAG = /* glsl */ `
+// Ondas que salen del aro con cada bombo: una corona estrecha por onda, que solo cubre lo que brilla.
+// aBar = coseno, seno, 0 borde de dentro / 1 de fuera, número de onda
+const WAVE_VERT = /* glsl */ `
+attribute vec4 aBar; uniform float uR, uShift, uMode, uHue; uniform vec3 uAge; varying vec2 vP; varying vec2 vW; varying vec3 vCol;
+${PAL_GLSL}
 ${TONE}
 ${PAINT}
-uniform float uGlow, uOpacity, uShift, uMode, uR, uAmt, uHue; uniform vec3 uAge; varying vec2 vP;
 void main(){
-  float r = length(vP), a = 0.0;
-  for (int i = 0; i < 3; i++) { float t = uAge[i] / 0.75; if (t < 1.0) { float R = uR * (1.0 + 1.25 * (1.0 - (1.0 - t) * (1.0 - t))), d = r - R; a += (1.0 - t) * (1.0 - t) * smoothstep(0.0, 0.08, t) * (smoothstep(0.1, 0.02, abs(d)) * 0.5 + 0.16 * exp(-abs(d) * 1.6) * step(d, 0.0)); } }
-  a *= uAmt * uOpacity * step(uR, r); if (a < 0.004) discard;
-  gl_FragColor = vec4(mix(paint(uHue + uShift, 0.0, uMode), vec3(1.0), 0.25) * uGlow * uPalIntensity, min(a, 1.0));
+  float t = (aBar.w < 0.5 ? uAge.x : aBar.w < 1.5 ? uAge.y : uAge.z) / 0.75, k = max(0.0, 1.0 - t) * max(0.0, 1.0 - t), R = uR * (1.0 + 1.25 * (1.0 - k));
+  vW = vec2(R, k * smoothstep(0.0, 0.08, t)); vCol = mix(paint(uHue + uShift, 0.0, uMode), vec3(1.0), 0.25);
+  vP = aBar.xy * (aBar.z > 0.5 ? R + 0.14 : max(uR * 0.99, R - 0.5 - 2.3 * (1.0 - t)));
+  gl_Position = t < 1.0 ? projectionMatrix * modelViewMatrix * vec4(vP, 0.0, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
 }`;
+const WAVE_FRAG = /* glsl */ `
+uniform float uGlow, uOpacity, uR, uAmt; varying vec2 vP; varying vec2 vW; varying vec3 vCol;
+void main(){
+  float r = length(vP), d = r - vW.x, a = vW.y * (smoothstep(0.1, 0.02, abs(d)) * 0.5 + 0.16 * exp(-abs(d) * 1.6) * step(d, 0.0));
+  a *= uAmt * uOpacity * step(uR, r); if (a < 0.002) discard;
+  gl_FragColor = vec4(vCol * uGlow * uPalIntensity, min(a, 1.0));
+}`;
+function waveRings(material) {
+  const S = 96, at = [], ix = [], g = new THREE.BufferGeometry();
+  for (let w = 0; w < 3; w++) for (let i = 0; i <= S; i++) { const q = (i / S) * Math.PI * 2, b = at.length / 4; at.push(Math.cos(q), Math.sin(q), 0, w, Math.cos(q), Math.sin(q), 1, w); if (i < S) ix.push(b, b + 1, b + 2, b + 2, b + 1, b + 3); }
+  g.setAttribute('aBar', new THREE.Float32BufferAttribute(at, 4)); g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array((at.length / 4) * 3), 3)); g.setIndex(ix);
+  const o = new THREE.Mesh(g, material); o.frustumCulled = false; return o;
+}
 // Chispas: dos corrientes de puntos que rodean el aro. aBar = número, azar, azar, azar
 const SPARK_VERT = /* glsl */ `
 attribute vec4 aBar; uniform float uTime, uR, uFlow, uEnergy, uSize; varying vec2 vP; varying float vC; varying float vL;
@@ -130,7 +149,7 @@ export function buildHalo(p) {
     o.frustumCulled = false; return o; };
   const bar = (o) => quads(N, mat(BAR_VERT, BAR_FRAG, o)), ring = (o) => plane(mat(RING_VERT, RING_FRAG, o), 0.35, 0.46);
   const square = { uSquare: { value: Math.min(0.15, pitch * 0.4) } }, mi = () => ({ uMirror: { value: 0.32 } });
-  const waves = plane(mat(WAVE_VERT, WAVE_FRAG, { uAge: { value: new THREE.Vector3(9, 9, 9) }, uAmt: { value: 1 } }, THREE.AdditiveBlending), 0.19, 0.5);
+  const waves = waveRings(mat(WAVE_VERT, WAVE_FRAG, { uAge: { value: new THREE.Vector3(9, 9, 9) }, uAmt: { value: 1 } }, THREE.AdditiveBlending));
   const mirror = [bar(mi()), bar({ ...square, ...mi() }), ring(mi())], bars = bar(), caps = bar(square), hoop = ring(); // se pintan en el orden en que se crean
   mirror[0].geometry.setAttribute('aBar', bars.geometry.attributes.aBar); mirror[1].geometry.setAttribute('aBar', caps.geometry.attributes.aBar);
   const sparks = quads(180, mat(SPARK_VERT, SPARK_FRAG, { uFlow: { value: 0 }, uSize: { value: 1 }, uAmt: { value: 1 } }, THREE.AdditiveBlending));

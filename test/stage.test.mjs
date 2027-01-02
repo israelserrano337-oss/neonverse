@@ -94,3 +94,12 @@ test('aro y escenario están en sus listas con sus controles; el aro va por enci
   assert.ok(EQ_BY_ID.halo.over); assert.ok(TUNNEL_BY_ID.stage);
   for (const p of RING_PARAMS) assert.deepEqual(p.only, ['halo']); for (const p of STAGE_PARAMS) assert.deepEqual(p.only, ['stage']);
 });
+
+test('la pasada de los haces va a la mitad del cuadro, sin bajar de 240 ni pasar de 400 en el lado corto', async () => {
+  const { beamSize } = await import('../app/js/studios/stage.js');
+  assert.deepEqual(beamSize(720, 1280), [360, 640]);
+  assert.deepEqual(beamSize(1080, 1920), [400, 711]);
+  assert.deepEqual(beamSize(1920, 1080), [711, 400]);
+  assert.deepEqual(beamSize(315, 560), [240, 427]);
+  assert.deepEqual(beamSize(144, 256), [144, 256], 'nunca más grande que el cuadro');
+});

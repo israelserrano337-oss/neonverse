@@ -27,7 +27,17 @@ export const BS_LOOKS = [{ value: 'full', label: 'Pantalla completa' }, { value:
 export const BS_COOLDOWN = 1 / 6;
 
 export function defaultBeatSync() {
-  return { enabled: false, baseMode: 'smart', resume: 'smart', pace: 'normal', snare: false, sensitivity: 0.5, transition: 'zoom', speed: 0.7, order: 'sequential', seed: 1, look: 'full', changes: [], nudges: [] };
+  return { enabled: false, baseMode: 'smart', resume: 'smart', pace: 'normal', snare: false, sensitivity: 0.5, transition: 'zoom', speed: 0.7, order: 'sequential', seed: 1, look: 'full', changes: [], nudges: [], gen: 2 };
+}
+/**
+ * Completa la configuración guardada. Hasta la 2.18.0, AUTO KICK venía puesto de fábrica: esos proyectos pasan una sola vez a AUTO RITMO
+ * (con AUTO KICK la foto se quedaba parada donde no hay bombos). Lo que se elija después se respeta.
+ */
+export function upgradeBeatSync(saved) {
+  const out = Object.assign(defaultBeatSync(), saved || {});
+  if (saved && saved.gen === undefined && out.baseMode === 'kick' && out.changes.every((c) => c.mode === 'kick' || c.mode === 'smart')) { out.baseMode = 'smart'; out.changes = []; if (out.resume === 'kick') out.resume = 'smart'; }
+  out.gen = 2;
+  return out;
 }
 
 /** Modo vigente en t ('smart' | 'half' | 'beat' | 'two' | 'kick' | 'off'). */

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze } from '../app/js/audio/analysis-core.js';
 import { Analysis } from '../app/js/audio/analysis.js';
-import { defaultBeatSync, buildEvents, clipsAt, stateAt, setModeAt, addNudge, photoIndex, BS_COOLDOWN, BS_PACES } from '../app/js/beatsync/BeatSync.js';
+import { defaultBeatSync, upgradeBeatSync, buildEvents, clipsAt, stateAt, setModeAt, addNudge, photoIndex, BS_COOLDOWN, BS_PACES } from '../app/js/beatsync/BeatSync.js';
 import { newProject } from '../app/js/core/store.js';
 import { evaluate, setPhotoProvider } from '../app/js/timeline/model.js';
 import { synthTrack, drumKit } from './helpers.mjs';
@@ -119,4 +119,17 @@ test('AUTO RITMO sigue la rejilla aunque la canción empiece con el audio recort
   const t = buildEvents(cfgOf({}), A, 3.3, 20).slice(1).map((e) => e.t + 3.3);
   for (const x of t) { const p = A.beatPos(x); assert.ok(Math.abs(p - Math.round(p)) * 60 / A.bpm < 0.075); }
   assert.ok(t.length > 20);
+});
+
+test('los proyectos anteriores pasan una sola vez de AUTO KICK a AUTO RITMO', () => {
+  const old = { ...defaultBeatSync(), enabled: true, baseMode: 'kick', resume: 'kick' }; delete old.gen;
+  const up = upgradeBeatSync(old);
+  assert.equal(up.baseMode, 'smart'); assert.equal(up.resume, 'smart'); assert.equal(up.gen, 2);
+  // tocar AUTO RITMO con la música parada a mitad dejaba la primera parte en AUTO KICK
+  assert.deepEqual(upgradeBeatSync({ ...old, changes: [{ t: 20, mode: 'smart' }] }).changes, []);
+  // lo que alguien eligió a propósito se respeta: otros modos, cambios grabados y AUTO KICK puesto después
+  assert.equal(upgradeBeatSync({ ...old, baseMode: 'two' }).baseMode, 'two');
+  const mix = upgradeBeatSync({ ...old, changes: [{ t: 9, mode: 'half' }] });
+  assert.equal(mix.baseMode, 'kick'); assert.equal(mix.changes.length, 1);
+  assert.equal(upgradeBeatSync({ ...up, baseMode: 'kick' }).baseMode, 'kick');
 });

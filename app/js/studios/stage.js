@@ -37,12 +37,39 @@ export const STAGE_PARAMS = [
   { key: 'top', label: 'Focos también arriba', type: 'toggle', value: true, only },
   { key: 'haze', label: 'Humo en los haces', min: 0, max: 1, step: 0.01, value: 0.55, only },
 ];
-const STAGE_FRAG = /* glsl */ `
+// Lo que comparten las dos pasadas del escenario
+const STAGE_HEAD = /* glsl */ `
 ${TONE}
 uniform vec2 uRes; uniform float uFloor, uGlow, uOpacity, uShift, uMode, uTime, uBeamW, uLow, uKick, uHaze, uStep; uniform vec4 uHead[${MAX_HEADS}], uTint[${MAX_HEADS}], uFloorFx; uniform vec3 uAge; uniform vec2 uRing; uniform int uN;
 varying vec2 vUv;
 float M(){ return uMode > 5.5 ? 0.0 : uMode; }
-vec3 tint(vec4 k){ return mix(mix(tone(k.x + uShift, M()), vec3(0.95, 0.58, 0.2), k.y), vec3(1.0, 0.97, 0.93), k.z); } // paleta, dorado o blanco
+vec3 tint(vec4 k){ return mix(mix(tone(k.x + uShift, M()), vec3(0.95, 0.58, 0.2), k.y), vec3(1.0, 0.97, 0.93), k.z); } // paleta, dorado o blanco`;
+// Haces y humo: son difusos, así que se pintan en una imagen pequeña y el escenario la extiende. Es lo que más cuesta: un bucle por foco
+// en cada píxel. A tamaño completo solo queda lo nítido (focos, aros, baldosas).
+const BEAM_FRAG = /* glsl */ `
+${STAGE_HEAD}
+void main(){
+  vec2 p = (vUv - vec2(0.5, uFloor)) * uRes; bool low = p.y < 0.0; float y = abs(p.y), roof = uRes.y * (1.0 - uFloor);
+  // El suelo refleja los focos: del revés, ondulado, más ancho y cada vez más apagado
+  vec2 q = low ? vec2(p.x + 0.007 * sin(y * 95.0 + uTime * 2.0) + 0.004 * sin(y * 233.0 - uTime * 1.3), y * 1.5) : p;
+  float fade = low ? 0.42 * exp(-y * 3.8) * (0.75 + 0.25 * sin(y * 160.0 + uTime * 1.7)) : 1.0, wide = low ? 1.6 : 1.0;
+  vec3 light = vec3(0.0), air = vec3(0.0);
+  for (int i = 0; i < uN; i++) {
+    vec4 h = uHead[i]; // uTint.w = 1: cuelga del techo y mira hacia abajo
+    vec2 r = (uTint[i].w > 0.5 ? vec2(q.x, roof - q.y) : q) - vec2(h.x, 0.055); float al = dot(r, h.yz); if (al <= 0.0) continue;
+    float z = dot(r, vec2(h.z, -h.y)) / (uBeamW * wide * (0.45 + 0.42 * al)); if (abs(z) > 1.7) continue; // la mayoría de los haces no tocan este punto
+    float k = smoothstep(0.0, 0.03, al) * h.w * fade; vec3 b = tint(uTint[i]);
+    air += b * (exp(-2.2 * z * z) * k * (0.16 + 0.44 * exp(-al * 2.2))); light += mix(b, vec3(1.0), 0.4) * (exp(-9.0 * z * z) * k * exp(-al * 3.6) * 0.34);
+  }
+  if (air.r + air.g + air.b > 0.002) { // el humo solo se calcula dentro de los haces
+    float haze = mix(1.0, 0.35 + 1.3 * (0.65 * vnoise(q * vec2(5.0, 3.0) + vec2(uTime * 0.16, -uTime * 0.1)) + 0.35 * vnoise(q * 13.0 - vec2(uTime * 0.22, uTime * 0.13))), uHaze);
+    light += air * haze;
+  }
+  gl_FragColor = vec4(light, 1.0);
+}`;
+const STAGE_FRAG = /* glsl */ `
+${STAGE_HEAD}
+uniform sampler2D uLight;
 float box(vec2 p, vec2 b){ vec2 d = abs(p) - b; return max(d.x, d.y); }
 float hoop(vec2 p, vec2 r, float w){ float e = length(p / r), d = abs(e - 1.0) * e / max(1e-4, length(p / (r * r))); return smoothstep(w, w * 0.25, d); }
 void main(){
@@ -53,27 +80,13 @@ void main(){
   vec3 c = low ? vec3(0.022, 0.022, 0.034) + red * (0.006 + 0.05 * uLow) * smoothstep(0.0, 0.5, y) : mix(vec3(0.05, 0.05, 0.08) + red * (0.03 + 0.07 * uLow), vec3(0.022, 0.022, 0.038), smoothstep(0.0, 0.75, top));
   // Contraluz detrás del aro, que late con el bombo
   if (!low) { float r = length(p - vec2(0.0, uRing.x)) / uRing.y; c += uGlow * mid * (0.035 + 0.1 * uKick) * exp(-max(0.0, r - 0.9) * 2.6); }
-  // El suelo refleja los focos: del revés, ondulado, más ancho y cada vez más apagado
-  vec2 q = low ? vec2(p.x + 0.007 * sin(y * 95.0 + uTime * 2.0) + 0.004 * sin(y * 233.0 - uTime * 1.3), y * 1.5) : p;
-  float fade = low ? 0.42 * exp(-y * 3.8) * (0.75 + 0.25 * sin(y * 160.0 + uTime * 1.7)) : 1.0, wide = low ? 1.6 : 1.0;
-  vec3 light = vec3(0.0), air = vec3(0.0); float body = 0.0, rimL = 0.0;
-  for (int i = 0; i < uN; i++) {
-    vec4 h = uHead[i]; float up = uTint[i].w; // up: cuelga del techo y mira hacia abajo
-    vec2 o = up > 0.5 ? vec2(q.x, roof - q.y) : q, r = o - vec2(h.x, 0.055); float al = dot(r, h.yz), ac = dot(r, vec2(h.z, -h.y)), w = uBeamW * wide * (0.45 + 0.42 * max(al, 0.0));
-    vec2 s = up > 0.5 ? vec2(p.x, roof - p.y) : p; bool near = !low && s.y < 0.16 && abs(s.x - h.x) < 0.3, lit = al > 0.0 && abs(ac) < 1.7 * w;
-    if (!near && !lit) continue; // la mayoría de los haces no tocan este punto
-    float z = ac / w, k = smoothstep(0.0, 0.03, al); vec3 b = tint(uTint[i]);
-    if (lit) { air += b * (h.w * exp(-2.2 * z * z) * k * (0.16 + 0.44 * exp(-al * 2.2)) * fade); light += mix(b, vec3(1.0), 0.4) * (h.w * exp(-9.0 * z * z) * k * exp(-al * 3.6) * 0.34 * fade); }
-    if (near) { // cuerpo del foco y brillo de la lente
-      vec2 g = s - vec2(h.x, 0.032), l = vec2(dot(g, vec2(h.z, -h.y)), dot(g, h.yz));
-      float d = min(box(l, vec2(0.024, 0.027)), min(box(s - vec2(h.x, 0.005), vec2(0.037, 0.008)), box(vec2(abs(g.x) - 0.031, g.y + 0.004), vec2(0.0045, 0.026))));
-      body = max(body, smoothstep(px, -px, d)); rimL = max(rimL, smoothstep(px, -px, box(l - vec2(0.0, 0.0225), vec2(0.024, 0.0045))));
-      vec2 e = l - vec2(0.0, 0.03); light += h.w * mix(b, vec3(1.0), 0.45) * (exp(-dot(e * vec2(1.0, 1.7), e * vec2(1.0, 1.7)) * 2200.0) * 0.8 + 0.12 * exp(-length(e) * 24.0));
-    }
-  }
-  if (air.r + air.g + air.b > 0.002) { // el humo solo se calcula dentro de los haces
-    float haze = mix(1.0, 0.35 + 1.3 * (0.65 * vnoise(q * vec2(5.0, 3.0) + vec2(uTime * 0.16, -uTime * 0.1)) + 0.35 * vnoise(q * 13.0 - vec2(uTime * 0.22, uTime * 0.13))), uHaze);
-    light += air * haze;
+  vec3 light = texture2D(uLight, vUv).rgb; float body = 0.0, rimL = 0.0;
+  if (!low && min(y, roof - y) < 0.16) for (int i = 0; i < uN; i++) { // cuerpo de los focos y brillo de la lente, solo junto al suelo y al techo
+    vec4 h = uHead[i]; vec2 s = uTint[i].w > 0.5 ? vec2(p.x, roof - p.y) : p; if (s.y > 0.16 || abs(s.x - h.x) > 0.3) continue;
+    vec2 g = s - vec2(h.x, 0.032), l = vec2(dot(g, vec2(h.z, -h.y)), dot(g, h.yz));
+    float d = min(box(l, vec2(0.024, 0.027)), min(box(s - vec2(h.x, 0.005), vec2(0.037, 0.008)), box(vec2(abs(g.x) - 0.031, g.y + 0.004), vec2(0.0045, 0.026))));
+    body = max(body, smoothstep(px, -px, d)); rimL = max(rimL, smoothstep(px, -px, box(l - vec2(0.0, 0.0225), vec2(0.024, 0.0045))));
+    vec2 e = l - vec2(0.0, 0.03); light += h.w * mix(tint(uTint[i]), vec3(1.0), 0.45) * (exp(-dot(e * vec2(1.0, 1.7), e * vec2(1.0, 1.7)) * 2200.0) * 0.8 + 0.12 * exp(-length(e) * 24.0));
   }
   c = mix(c, vec3(0.03, 0.026, 0.04) + 0.05 * rimL, body) + light * uGlow * (0.8 + 0.35 * uLow); // los focos respiran con los graves
   float th = max(0.0032, px);
@@ -154,12 +167,25 @@ void main(){
   if (a < 0.004) discard; gl_FragColor = vec4(pale, a * uOpacity);
 }`;
 
+const FULL_VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+/** Tamaño de la pasada de los haces: la mitad del cuadro, sin bajar de 240 ni pasar de 400 en el lado corto. */
+export const beamSize = (w, h) => { const s = Math.min(w, h), k = Math.min(1, Math.min(400, Math.max(240, s / 2)) / s); return [Math.max(2, Math.round(w * k)), Math.max(2, Math.round(h * k))]; };
+
 export function stageScene(p) {
   const NB = THREE.NormalBlending, vec = () => Array.from({ length: MAX_HEADS }, () => new THREE.Vector4()), heads = vec(), tints = vec();
   const mat = shaderMaterial({
-    blending: NB, uniforms: { uRes: { value: new THREE.Vector2(1, 1.78) }, uFloor: { value: 0.34 }, uBeamW: { value: 0.06 }, uLow: { value: 0 }, uKick: { value: 0 }, uHaze: { value: 0.5 }, uStep: { value: 0 }, uHead: { value: heads }, uTint: { value: tints }, uFloorFx: { value: new THREE.Vector4(1, 0, 0, 0) }, uAge: { value: new THREE.Vector3(9, 9, 9) }, uRing: { value: new THREE.Vector2(0.6, 0.3) }, uN: { value: 6 } },
-    vertex: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragment: STAGE_FRAG,
+    blending: NB, uniforms: { uRes: { value: new THREE.Vector2(1, 1.78) }, uFloor: { value: 0.34 }, uBeamW: { value: 0.06 }, uLow: { value: 0 }, uKick: { value: 0 }, uHaze: { value: 0.5 }, uStep: { value: 0 }, uHead: { value: heads }, uTint: { value: tints }, uFloorFx: { value: new THREE.Vector4(1, 0, 0, 0) }, uAge: { value: new THREE.Vector3(9, 9, 9) }, uRing: { value: new THREE.Vector2(0.6, 0.3) }, uN: { value: 6 }, uLight: { value: null } },
+    vertex: FULL_VERT, fragment: STAGE_FRAG,
   });
+  // Pasada pequeña de los haces: mismos datos que el escenario (también sus colores propios)
+  const beams = shaderMaterial({ blending: THREE.NoBlending, vertex: FULL_VERT, fragment: BEAM_FRAG }), cam = new THREE.Camera(), soft = new THREE.Scene(), softQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), beams);
+  beams.uniforms = mat.uniforms; softQuad.frustumCulled = false; soft.add(softQuad); let light = null;
+  const drawBeams = (engine) => {
+    const q = engine.renderer, [w, h] = beamSize(engine.size.w, engine.size.h);
+    if (!light) light = new THREE.WebGLRenderTarget(w, h, { type: engine.hdr ? THREE.HalfFloatType : THREE.UnsignedByteType, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false });
+    else if (light.width !== w || light.height !== h) light.setSize(w, h);
+    mat.uniforms.uLight.value = light.texture; q.setRenderTarget(light); q.render(soft, cam);
+  };
   const back = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat); back.frustumCulled = false;
   const air = quads(18, shaderMaterial({ vertex: AIR_VERT, fragment: AIR_FRAG, blending: NB, uniforms: { uRes: mat.uniforms.uRes } }));
   const rnd = (i, k) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -190,6 +216,8 @@ export function stageScene(p) {
       const fx = (k) => (fA === k ? 1 - w : 0) + (fB === k ? w : 0);
       u.uFloorFx.value.set(Math.max(0.35 * (fx('waves') + fx('tiles')), fx('rings')), fx('waves'), fx('tiles'), 0); u.uStep.value = pos;
       for (const m of [mat, air.material]) setCommon(m, p, { uTime: t, uGlow: 0.2 + 0.7 * Math.min(2.2, p.glow ?? 1.2) });
+      if (env.engine?.renderer) drawBeams(env.engine);
     },
+    dispose() { light?.dispose(); light = null; beams.dispose(); softQuad.geometry.dispose(); },
   };
 }

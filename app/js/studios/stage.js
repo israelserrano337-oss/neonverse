@@ -56,21 +56,24 @@ void main(){
   // El suelo refleja los focos: del revés, ondulado, más ancho y cada vez más apagado
   vec2 q = low ? vec2(p.x + 0.007 * sin(y * 95.0 + uTime * 2.0) + 0.004 * sin(y * 233.0 - uTime * 1.3), y * 1.5) : p;
   float fade = low ? 0.42 * exp(-y * 3.8) * (0.75 + 0.25 * sin(y * 160.0 + uTime * 1.7)) : 1.0, wide = low ? 1.6 : 1.0;
-  float haze = mix(1.0, 0.35 + 1.3 * (0.65 * vnoise(q * vec2(5.0, 3.0) + vec2(uTime * 0.16, -uTime * 0.1)) + 0.35 * vnoise(q * 13.0 - vec2(uTime * 0.22, uTime * 0.13))), uHaze);
-  vec3 light = vec3(0.0); float body = 0.0, rimL = 0.0;
+  vec3 light = vec3(0.0), air = vec3(0.0); float body = 0.0, rimL = 0.0;
   for (int i = 0; i < uN; i++) {
     vec4 h = uHead[i]; float up = uTint[i].w; // up: cuelga del techo y mira hacia abajo
     vec2 o = up > 0.5 ? vec2(q.x, roof - q.y) : q, r = o - vec2(h.x, 0.055); float al = dot(r, h.yz), ac = dot(r, vec2(h.z, -h.y)), w = uBeamW * wide * (0.45 + 0.42 * max(al, 0.0));
     vec2 s = up > 0.5 ? vec2(p.x, roof - p.y) : p; bool near = !low && s.y < 0.16 && abs(s.x - h.x) < 0.3, lit = al > 0.0 && abs(ac) < 1.7 * w;
     if (!near && !lit) continue; // la mayoría de los haces no tocan este punto
     float z = ac / w, k = smoothstep(0.0, 0.03, al); vec3 b = tint(uTint[i]);
-    if (lit) light += h.w * (b * exp(-2.2 * z * z) * k * (0.16 + 0.44 * exp(-al * 2.2)) * haze + mix(b, vec3(1.0), 0.4) * exp(-9.0 * z * z) * k * exp(-al * 3.6) * 0.34) * fade;
+    if (lit) { air += b * (h.w * exp(-2.2 * z * z) * k * (0.16 + 0.44 * exp(-al * 2.2)) * fade); light += mix(b, vec3(1.0), 0.4) * (h.w * exp(-9.0 * z * z) * k * exp(-al * 3.6) * 0.34 * fade); }
     if (near) { // cuerpo del foco y brillo de la lente
       vec2 g = s - vec2(h.x, 0.032), l = vec2(dot(g, vec2(h.z, -h.y)), dot(g, h.yz));
       float d = min(box(l, vec2(0.024, 0.027)), min(box(s - vec2(h.x, 0.005), vec2(0.037, 0.008)), box(vec2(abs(g.x) - 0.031, g.y + 0.004), vec2(0.0045, 0.026))));
       body = max(body, smoothstep(px, -px, d)); rimL = max(rimL, smoothstep(px, -px, box(l - vec2(0.0, 0.0225), vec2(0.024, 0.0045))));
       vec2 e = l - vec2(0.0, 0.03); light += h.w * mix(b, vec3(1.0), 0.45) * (exp(-dot(e * vec2(1.0, 1.7), e * vec2(1.0, 1.7)) * 2200.0) * 0.8 + 0.12 * exp(-length(e) * 24.0));
     }
+  }
+  if (air.r + air.g + air.b > 0.002) { // el humo solo se calcula dentro de los haces
+    float haze = mix(1.0, 0.35 + 1.3 * (0.65 * vnoise(q * vec2(5.0, 3.0) + vec2(uTime * 0.16, -uTime * 0.1)) + 0.35 * vnoise(q * 13.0 - vec2(uTime * 0.22, uTime * 0.13))), uHaze);
+    light += air * haze;
   }
   c = mix(c, vec3(0.03, 0.026, 0.04) + 0.05 * rimL, body) + light * uGlow * (0.8 + 0.35 * uLow); // los focos respiran con los graves
   float th = max(0.0032, px);
@@ -90,8 +93,8 @@ void main(){
     }
   }
   vec2 e = p + vec2(0.0, 0.06 * uRes.y); float k = (0.55 + 0.45 * uLow) * uFloorFx.x; // aros de luz
-  c += uGlow * (red * (hoop(e, vec2(0.47 * uRes.x, 0.021 * uRes.y), th * 1.5) * 0.7 + hoop(e, vec2(0.47 * uRes.x, 0.021 * uRes.y), th * 6.0) * 0.08) * k + pale * hoop(e, vec2(0.6 * uRes.x, 0.032 * uRes.y), th) * 0.45 * uFloorFx.x);
-  for (int i = 0; i < 4; i++) { // rayas de luz al fondo
+  if (abs(e.y) < 0.05 * uRes.y + 0.02 && uFloorFx.x > 0.003) c += uGlow * (red * (hoop(e, vec2(0.47 * uRes.x, 0.021 * uRes.y), th * 1.5) * 0.7 + hoop(e, vec2(0.47 * uRes.x, 0.021 * uRes.y), th * 6.0) * 0.08) * k + pale * hoop(e, vec2(0.6 * uRes.x, 0.032 * uRes.y), th) * 0.45 * uFloorFx.x);
+  if (y < 0.05 || (!low && y > 0.53 && y < 0.87)) for (int i = 0; i < 4; i++) { // rayas de luz al fondo
     float a = hash11(float(i) + 11.0), b = hash11(float(i) + 31.7), l = uRes.x * (0.18 + 0.3 * a), x = (fract(uTime * (0.05 + 0.07 * a) * (i == 1 || i == 3 ? 1.0 : -1.0) + b) - 0.5) * (uRes.x + 2.0 * l), h = i < 3 ? 0.008 + 0.02 * b : 0.55 + 0.3 * b;
     c += uGlow * (i == 1 || i == 3 ? red : pale) * smoothstep(0.5 * l, 0.0, abs(p.x - x)) * smoothstep(th * 1.2, th * 0.4, abs(p.y - h)) * (i < 3 ? 0.7 : 0.25) * (1.0 - body);
   }

@@ -36,6 +36,7 @@ void main(){
   float pad = uW * 0.5, a = mix(r.x - pad, r.y + pad, position.y + 0.5), x = position.x * (uSquare > 0.0 ? 2.0 * uSquare + uW : uW * 1.7);
   vP = vec2(x, a); vR = r; vC = aBar.w;
   gl_Position = place(d * a + n * x);
+  if (uMirror > 0.0 && min(d.y * r.x, d.y * r.y) > uFloorY + 15.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // su reflejo cae donde ya no se ve: fuera
 }`;
 const BAR_FRAG = /* glsl */ `
 ${TONE}
@@ -125,10 +126,11 @@ export function buildHalo(p) {
   const N = clamp(Math.round((p.bars ?? 180) / 4) * 4, 60, 240), group = new THREE.Group(), NB = THREE.NormalBlending, pitch = (2 * Math.PI * R0) / N;
   const shared = { uR: { value: R0 }, uFloorY: { value: 0 }, uLow: { value: 0 }, uPaint: { value: new THREE.Vector2() }, uHue: { value: 0 }, uTop: { value: 10 }, uStyle: { value: 0 }, uW: { value: pitch * 0.74 } };
   const mat = (vertex, fragment, extra = {}, blending = NB) => shaderMaterial({ vertex, fragment, blending, side: THREE.DoubleSide, uniforms: { uMirror: { value: 0 }, uSquare: { value: 0 }, ...shared, ...extra } });
-  const plane = (m) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m); o.frustumCulled = false; return o; };
-  const bar = (o) => quads(N, mat(BAR_VERT, BAR_FRAG, o)), ring = (o) => plane(mat(RING_VERT, RING_FRAG, o));
+  const plane = (m, r0, r1) => { const o = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 72), m); // solo la corona que se ve: un cuadro entero costaba pintar miles de puntos vacíos
+    o.frustumCulled = false; return o; };
+  const bar = (o) => quads(N, mat(BAR_VERT, BAR_FRAG, o)), ring = (o) => plane(mat(RING_VERT, RING_FRAG, o), 0.35, 0.46);
   const square = { uSquare: { value: Math.min(0.15, pitch * 0.4) } }, mi = () => ({ uMirror: { value: 0.32 } });
-  const waves = plane(mat(WAVE_VERT, WAVE_FRAG, { uAge: { value: new THREE.Vector3(9, 9, 9) }, uAmt: { value: 1 } }, THREE.AdditiveBlending));
+  const waves = plane(mat(WAVE_VERT, WAVE_FRAG, { uAge: { value: new THREE.Vector3(9, 9, 9) }, uAmt: { value: 1 } }, THREE.AdditiveBlending), 0.19, 0.5);
   const mirror = [bar(mi()), bar({ ...square, ...mi() }), ring(mi())], bars = bar(), caps = bar(square), hoop = ring(); // se pintan en el orden en que se crean
   mirror[0].geometry.setAttribute('aBar', bars.geometry.attributes.aBar); mirror[1].geometry.setAttribute('aBar', caps.geometry.attributes.aBar);
   const sparks = quads(180, mat(SPARK_VERT, SPARK_FRAG, { uFlow: { value: 0 }, uSize: { value: 1 }, uAmt: { value: 1 } }, THREE.AdditiveBlending));
